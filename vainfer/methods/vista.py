@@ -135,7 +135,7 @@ class Vista(Method):
                 sim = F.normalize(x[disc], dim=-1) @ F.normalize(x[anchors_local], dim=-1).t()
                 assign = torch.argmax(sim, dim=-1)
                 w = torch.full((disc.numel(),), self.alpha / max(1, disc.numel()), device=x.device)
-                row[assign, disc + offset] += w.unsqueeze(0).expand_as(assign).float()
+                row[assign, disc + offset] += w.float()
                 # renormalise rows so the mixing is a convex combination
                 row = row / row.sum(dim=1, keepdim=True).clamp_min(1e-6)
             rows.append(row)

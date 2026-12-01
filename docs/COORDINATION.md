@@ -41,3 +41,17 @@
 - 注意：远端是 SHA-256 object format，本地仓库已按 sha256 重建（原 SHA-1 历史在 .git.sha1-backup，未入库）。git < 2.29 无法正确 clone 该仓库。
 - 影响：如果你那边 git 较老，报 hash algorithm 错误，换新 git 或告诉我，我改成导出 bundle 给你。
 - 证据：resource_manifest.json（code.remote / code.object_format）。
+## [GPU] 2026-12-02 · 进场自检与三处口径修正
+
+- 资源状态：44 OK / 0 FAIL（judge 39 文件、test 656/656 视频、train 923 视频均校验通过）。未动 manifest 的 source/version。
+- 修正 1（代码）：`scripts/verify.py` 之前直接用 manifest 里的备料机绝对路径（/apdcephfs/ryyanli），
+  本机挂载前缀是 /apdcephfs/private_ryyanli，导致 13 项全 FAIL。已改为按 `$SHARED_ROOT` 重映射。
+  证据：logs/verify_report.md。
+- 修正 2（环境事实）：本机 transformers 5.16.1，processor 返回的是 `video_grid_thw`（不是 `image_grid_thw`），
+  `scripts/selfcheck_gpu.py` 仍读旧键会误报 FAIL。未改脚本（只影响自检输出，不影响实验）。
+- 修正 3（口径）：Qwen3-VL 视频的 `max_pixels` 是**整段视频的总预算**（内部除以帧数），
+  直接设 262144 会让每帧只有 ~28 token。已按帧数放大，实测 8 帧 → N=1008（每 temporal group 252 token）。
+  另：processor 默认按 fps=24 重抽帧，已设 `do_sample_frames=False`，帧完全由 PROTOCOL §2 决定。
+- 帧缓存：`$SHARED_CACHE/egoblind_frames` 已建（2565 qid）。共享盘随机小文件读取约 1 MB/s/进程，
+  已在本机 /tmp 建同内容副本供训练/推理使用（只是缓存，源仍是共享根）。
+- 需要资源侧知悉：ENVIRONMENT.md §3 的 UNKNOWN 项已确认——4×H20 96GB / driver 535 / CUDA 13.0 / torch 2.13。

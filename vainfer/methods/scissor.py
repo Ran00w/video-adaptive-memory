@@ -79,12 +79,20 @@ def approximate_components(adj: np.ndarray, epsilon: float = 0.05,
     if xs:
         uf.union_all(xs, ys)
 
-    roots = np.array([uf.find(int(i)) for i in sampled])
+    # group every node by its component root in O(n log n): the original loop
+    # called find() for all n nodes once per root, which is O(n^2) in Python and
+    # dominated the whole compression time at video-window sizes.
+    all_roots = np.array([uf.find(int(i)) for i in range(n)])
+    roots = np.unique(np.array([uf.find(int(i)) for i in sampled]))
     comps: List[List[int]] = []
-    for root in np.unique(roots):
-        comp = np.nonzero(np.array([uf.find(i) for i in range(n)]) == root)[0].tolist()
-        if comp:
-            comps.append(comp)
+    if roots.size:
+        mask = np.isin(all_roots, roots)
+        idx = np.nonzero(mask)[0]
+        order = np.argsort(all_roots[idx], kind="stable")
+        idx = idx[order]
+        vals = all_roots[idx]
+        cuts = np.nonzero(np.diff(vals))[0] + 1
+        comps = [c.tolist() for c in np.split(idx, cuts)]
     comps.extend(remain)
 
     degrees = np.count_nonzero(adj, axis=1)

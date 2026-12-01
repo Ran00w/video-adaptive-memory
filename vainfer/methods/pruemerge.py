@@ -133,10 +133,16 @@ class PruMerge(Method):
                 kk = min(self.cluster_k, n - 1) if n > 1 else 0
                 if kk > 0:
                     nn_idx = torch.topk(sim, k=kk, dim=-1, largest=True).indices  # (k, kk)
+                    # paper: weights are class-attention probabilities, i.e. they sum
+                    # to 1 over the merged neighbours. Raw importance norms do not, and
+                    # using them unnormalised multiplies the feature scale by ~|a|.
                     w = torch.gather(frame_imp.unsqueeze(0).expand(k, -1), 1, nn_idx)
+                    w = w / w.sum(dim=1, keepdim=True).clamp_min(1e-6)
                     row.scatter_add_(1, nn_idx + offset, w)
+                    row_sum = row.sum(dim=1, keepdim=True).clamp_min(1e-6)
+                    row = row / row_sum
                 if self.extra_aggregate:
-                    extra = (frame_imp.unsqueeze(0) * 1.0)
+                    extra = frame_imp / frame_imp.sum().clamp_min(1e-6)
                     extra_row = torch.zeros((1, tokens.n), dtype=torch.float32, device=x.device)
                     extra_row[0, offset:offset + n] = extra
                     row = torch.cat([row, extra_row], dim=0)
