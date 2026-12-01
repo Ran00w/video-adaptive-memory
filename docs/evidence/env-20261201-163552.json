@@ -1,0 +1,142 @@
+{
+  "host": "ts-8b0fba19a217f53c01a22a8b6db007e8-launcher",
+  "python": "3.12.13",
+  "image_tag": "",
+  "torch": "2.13.0+cu130",
+  "cuda": "13.0",
+  "gpu": [
+    {
+      "name": "NVIDIA H20",
+      "memory_gb": 102.0
+    },
+    {
+      "name": "NVIDIA H20",
+      "memory_gb": 102.0
+    },
+    {
+      "name": "NVIDIA H20",
+      "memory_gb": 102.0
+    },
+    {
+      "name": "NVIDIA H20",
+      "memory_gb": 102.0
+    }
+  ],
+  "driver": "535.161.08",
+  "packages": {
+    "transformers": "5.16.1",
+    "accelerate": "1.15.0",
+    "flash_attn": "2.8.3",
+    "pillow": "11.3.0",
+    "numpy": "2.5.3",
+    "opencv-python-headless": "5.0.0.93"
+  },
+  "pip_freeze_sha256": "8fd8f187b618aab8",
+  "expected": {
+    "image": "",
+    "image_note": "UNKNOWN：用户自建通用镜像，需用户提供完整地址与 tag；不新建镜像",
+    "gpu_model": "UNKNOWN",
+    "gpu_count": 1,
+    "driver_min": ">=535（bf16 需 Ampere 及以上）",
+    "python": "3.11",
+    "cuda": "12.1",
+    "torch": "2.4",
+    "probe_packages": [
+      "transformers",
+      "accelerate",
+      "flash_attn",
+      "pillow",
+      "numpy",
+      "opencv-python-headless"
+    ],
+    "must_not_change": [
+      "torch",
+      "torchvision",
+      "cuda",
+      "driver"
+    ],
+    "policy": "底层跟随镜像，不升级不降级；缺小库可装并记账；底层不兼容则停止并报告，不做 ABI 折腾",
+    "fingerprint": ""
+  },
+  "checks": [
+    {
+      "level": "CORE",
+      "item": "python",
+      "expected": "3.11",
+      "actual": "3.12.13",
+      "note": "大版本不同，按策略不硬改"
+    },
+    {
+      "level": "CORE",
+      "item": "cuda",
+      "expected": "12.1",
+      "actual": "13.0",
+      "note": "CUDA 大版本不同，重装代价高"
+    },
+    {
+      "level": "NEWER",
+      "item": "torch",
+      "expected": "2.4",
+      "actual": "2.13.0+cu130",
+      "note": "比预期新，通常可用，留意扩展库 ABI"
+    },
+    {
+      "level": "OK",
+      "item": "driver",
+      "expected": ">=535（bf16 需 Ampere 及以上）+",
+      "actual": "535.161.08",
+      "note": ""
+    },
+    {
+      "level": "OK",
+      "item": "transformers",
+      "expected": "任意版本",
+      "actual": "5.16.1",
+      "note": ""
+    },
+    {
+      "level": "OK",
+      "item": "accelerate",
+      "expected": "任意版本",
+      "actual": "1.15.0",
+      "note": ""
+    },
+    {
+      "level": "OK",
+      "item": "flash_attn",
+      "expected": "任意版本",
+      "actual": "2.8.3",
+      "note": ""
+    },
+    {
+      "level": "OK",
+      "item": "pillow",
+      "expected": "任意版本",
+      "actual": "11.3.0",
+      "note": ""
+    },
+    {
+      "level": "OK",
+      "item": "numpy",
+      "expected": "任意版本",
+      "actual": "2.5.3",
+      "note": ""
+    },
+    {
+      "level": "OK",
+      "item": "opencv-python-headless",
+      "expected": "任意版本",
+      "actual": "5.0.0.93",
+      "note": ""
+    },
+    {
+      "level": "WARN",
+      "item": "gpu",
+      "expected": "UNKNOWN",
+      "actual": "NVIDIA H20, NVIDIA H20, NVIDIA H20, NVIDIA H20",
+      "note": "型号不同，显存与算子可能受影响"
+    }
+  ],
+  "verdict": "STOP",
+  "checked_at": "2026-12-01T16:35:52"
+}

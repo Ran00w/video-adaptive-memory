@@ -1,0 +1,13 @@
+# 产物与证据：不入 git
+/work/
+/logs/
+# 独立 git 仓库（各自 pin 到 commit，单独管理）
+/third_party/
+# python
+__pycache__/
+*.pyc
+.venv/
+# 大文件
+*.safetensors
+*.bin
+*.zip

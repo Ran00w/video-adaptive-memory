@@ -1,0 +1,11 @@
+0000000000000000000000000000000000000000 78b55447df35d82198da9024019f77074f90275f quartermaster <quartermaster@local> 1796102431 +0800	commit (initial): handoff: resources verified, protocol frozen, vainfer adapters
+78b55447df35d82198da9024019f77074f90275f d8bbcf138e588bcd1b52605af157be90789169fb quartermaster <quartermaster@local> 1796105525 +0800	commit: handoff v2: partial test set, cleanup of legacy leftovers, docs
+d8bbcf138e588bcd1b52605af157be90789169fb 7ae252abe1c6abe5831f037cdaa6c458c9b099b4 q <q@l> 1796105535 +0800	commit: manifest: record code.base_commit and bump to v3
+7ae252abe1c6abe5831f037cdaa6c458c9b099b4 b652f7a3a46a7f45ce7cf664e6de86a02a2659f0 q <q@l> 1796105652 +0800	commit: resources: 测试集解包目录入 manifest（460/656, partial）
+b652f7a3a46a7f45ce7cf664e6de86a02a2659f0 07445d6dbe3f73a055de394717f6c8d39d69a169 q <q@l> 1796105666 +0800	commit: start_here: 标明可跑 QA 数 1992/2565
+07445d6dbe3f73a055de394717f6c8d39d69a169 ed4a7f0c7ffa7116908184e2e7c2c9d223d0ed8b q <q@l> 1796108361 +0800	commit: judge: 换成 Qwen/Qwen3.6-35B-A3B (345d467b)
+ed4a7f0c7ffa7116908184e2e7c2c9d223d0ed8b 4382a08a1c551eb8bdadaa9f5ab483f2d989b215 q <q@l> 1796110492 +0800	commit: docs: 按新版 skill 重构为 BRIEF/COORDINATION 体系
+4382a08a1c551eb8bdadaa9f5ab483f2d989b215 43c8c34c82932227c624e09844fcdfae13d16f5f q <q@l> 1796112143 +0800	commit: resources: 测试集 656/656 与 judge 权重到位，全部校验通过
+43c8c34c82932227c624e09844fcdfae13d16f5f 0000000000000000000000000000000000000000 ryyanli <ryyanli@tencent.com> 1796112515 +0800	Branch: renamed refs/heads/main to refs/heads/main
+43c8c34c82932227c624e09844fcdfae13d16f5f 43c8c34c82932227c624e09844fcdfae13d16f5f ryyanli <ryyanli@tencent.com> 1796112515 +0800	Branch: renamed refs/heads/main to refs/heads/main
+43c8c34c82932227c624e09844fcdfae13d16f5f cb00295396d950a15c506f2bb5c855f2dbed3dbc q <q@l> 1796112651 +0800	commit: code: remote 指向 video-adaptive-memory，本地 main 就绪

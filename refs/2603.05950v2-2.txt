@@ -1,0 +1,1047 @@
+### PAGE 1
+Energy-Driven Adaptive Visual Token Pruning for
+Efficient Vision-Language Models
+Jialuo He, Huangxun Chen∗
+The Hong Kong University of Science and Technology (Guangzhou)
+huangxunchen@hkust-gz.edu.cn
+Abstract
+Visual token reduction is critical for accelerating Vision-
+Language Models (VLMs), since visual inputs are repre-
+sentedastokensequencesthatintroducesubstantialcomputa-
+tionaloverheadintheLLMbackbone.However,mostpruning
+pipelines treat efficiency primarily as a token selection prob-
+lemandretainafixedvisualtokenbudgetacrossinputs,over-
+lookingthesubstantialvariationinimageinformationdensity.
+We propose E-AdaPrune, an energy driven adaptive pruning
+framework that determines an image specific token budget
+from the singular value spectrum of the visual feature matrix
+andpassesthisbudgettoexistingtokenselectors.Bypreserv-
+ing a certain proportion of spectral energy, our method allo-
+catesmoretokenstoinformationdensesceneswhileassigning
+fewer tokens to redundant scenes, without introducing addi-
+tional learnable parameters. We evaluate E-AdaPrune across
+four VLM backbones, three token selectors, and nine bench-
+marks under matched average token budgets. Results show
+that E-AdaPrune removes a substantial amount of redundant
+computationfromsimplecasesandconvertsthesavedbudget
+intolargergainsoninformationrichcases.Notably,onSQAI
+with Qwen2.5-VL-3B, E-AdaPrune uses 35.8% fewer tokens
+for simple cases with only a 0.52% relative performance de-
+crease. The saved budget is redirected to hard cases, which
+receive 52.5% more tokens and achieve a 1.94% relative per-
+formance improvement.
+Introduction
+Large Vision-Language Models (LVLMs) (Li et al. 2023a;
+OpenAI 2023; Wang et al. 2024; Bai et al. 2023; Du et al.
+2022; Liu et al. 2024a, 2023, 2024b; Zhu et al. 2024) have
+demonstrated exceptional capabilities across diverse mul-
+timodal tasks, including complex visual reasoning, fine-
+grained instruction following, and document understanding
+(Li et al. 2023b, 2024; Singh et al. 2019). To capture the
+necessary semantic depth, these models represent visual in-
+puts as sequences of visual tokens. These visual tokens are
+then consumed by the Large Language Model (LLM) back-
+bone, where longer visual sequences introduce significant
+computational overhead due to the quadratic complexity of
+self attention (Vaswani et al. 2017; Yao et al. 2025; Zhang
+etal.2024;Lietal.2025b).Empiricalevidencesuggeststhat
+visualtokensinherentlycontainsubstantialredundancy,with
+∗Corresponding author.
+Ranking of Image Information Levels.
+Figure1:Differentimagescontaindifferentamountsofvisual
+information, indicating that a static token budget may either
+discardcriticaldetailsorretainunnecessaryredundancy.All
+examples are from TextVQA (Singh et al. 2019).
+only a small fraction of tokens being essential for accurate
+response generation (Cai et al. 2025; Li et al. 2023a; Chen
+et al. 2024b; Ye et al. 2025b).
+Existingvisualtokenreductionmethodstypicallyshorten
+thevisualsequencebyfirstspecifyingaretainedbudget,such
+asafixedtop-k orafixedpruningratio,andthenselectingor
+merging tokens according to attention, similarity, or visual
+saliency scores (Chen et al. 2024b; Xing et al. 2025; Yang
+et al. 2025a). While this design improves how visual tokens
+are scored, the retained budget itself is often fixed before
+observing the input image. Such static approaches fail to
+account for the significant variability in information density
+betweendifferentimages.Forexample,asshowninFigure1,
+in an information dense scene like a crowded bar containing
+numerous legible labels, a model might require more tokens
+tocorrectlyidentifyaspecificbrand,whereasasimplescene
+with a few mobile phones can be accurately processed with
+fewer tokens. Applying a single input agnostic budget can
+over prune complex scenes, causing information loss, while
+under pruning simple scenes and wasting computation.
+This suggests that visual token reduction should decide
+both which tokens to retain and how many tokens should
+remain for each image. We therefore view visual token bud-
+getingasaproblemorthogonaltotokenselection:abudgeter
+estimatestheretainedlength,whileaselectordeterminesthe
+retained token identities. Recent adaptive methods (Ye et al.
+2025a; Luo et al. 2025; Yang et al. 2025b) attempt to vary
+thevisuallength,yettheyoftenrelyonextracostontraining,
+optimization,orpolicylearningtoenabledynamicbehavior.
+We wonder whether a training-free signal from the visual
+representation itself can provide an input-specific budget.
+arXiv:2603.05950v2  [cs.CV]  30 Jul 2026
+
+### PAGE 2
+Singular value analysis provides a natural route to such
+a signal. Prior work has used singular spectra to summa-
+rize image signals and feature matrices, showing that spec-
+tral concentration captures how information is distributed
+acrossdominantcomponents(Sadek2012;BenjaminErich-
+son, Brunton, and Nathan Kutz 2017; Chen et al. 2019; Liu
+et al. 2025; Chen et al. 2025). In VLMs, the visual tokens
+produced by the vision encoder form a visual feature ma-
+trix. When this matrix has a steep spectral decay, most en-
+ergyisconcentratedinafewdominantdirections,indicating
+stronger redundancy and a smaller required token budget.
+When the spectrum is flatter, the representation spreads en-
+ergy across more directions, suggesting higher information
+density and a larger required token budget.
+Inspired by the above observations, we propose E-
+AdaPrune, a training-free and plug-and-play framework for
+adaptively determining image-specific token budgets. E-
+AdaPruneconvertsthesingularspectrumofthevisualfeature
+matrix into an image-specific token budget by preserving a
+target fraction τ of the total spectral energy. Compared with
+directly specifying the token budget, the energy ratio τ en-
+ables the budget to be adaptively determined for each im-
+age according to its information richness, while providing
+a smooth operating point for balancing accuracy and token
+compression.Alargervaluepreservesmorespectralcompo-
+nents and consequently retains more visual tokens, whereas
+a smaller value promotes more aggressive compression. Be-
+cause E-AdaPrune estimates only the number of tokens to
+retain, it can be seamlessly integrated with a broad range of
+token selectors (Chen et al. 2024b; Xing et al. 2025; Yang
+et al. 2025a) without modifying their token scoring mecha-
+nisms. Our contributions are summarized as follows:
+• Weidentifythepracticallimitationsoffixedtokenbudgets
+in existing visual-token pruning methods for VLMs and
+propose leveraging a training-free signal derived directly
+from visual representations to determine an adaptive and
+input-specific token budget without incurring the substan-
+tial overhead of learnable approaches.
+• We decouple visual compression into two stages: image-
+specific token-budget determination and subsequent top-
+k token selection. From an energy-based perspective, E-
+AdaPruneinfersanadaptivetokenbudgetfromthespectral
+energy of visual features and seamlessly integrates it with
+a broad range of token-selection strategies.
+• We validate E-AdaPrune across 4 VLM backbones, 3 to-
+ken selectors, and 9 benchmarks. Under matched average
+budgets, E-AdaPrune removes a substantial amount of re-
+dundant computation from simple cases and converts the
+savedbudgetintogainsoninformationrichcases.Notably,
+on SQAI with Qwen2.5-VL-3B, E-AdaPrune uses 35.8%
+fewer tokens for simple cases with only a 0.52% relative
+performance decrease. The saved budget is redirected to
+hardcases,whichreceive52.5%moretokensandachievea
+1.94%relativeperformanceimprovement.E-AdaPrunein-
+cursminimalruntimeoverheadwhenintegratedwithVLM
+visual-token pruning methods. With randomized singular
+value decomposition, the extra overhead is only 8ms per
+image.
+Related Work
+Visual Token Redundancy in VLMs. Empirical studies
+have demonstrated that only a fraction of visual tokens are
+essential for VLMs to generate accurate responses (Ye et al.
+2025a; Zou et al. 2025; Li et al. 2025a; Zhang et al. 2025b;
+Khaki et al. 2025; Xing et al. 2025; Chen et al. 2024b; Luo
+et al. 2025; Ye et al. 2025b; Zhang et al. 2025a; Yang et al.
+2025a,b; Lin et al. 2025; Cai et al. 2025). Redundant visual
+tokens impose substantial computational and memory over-
+head, primarily owing to the quadratic complexity of self-
+attention in LLM backbone (Yao et al. 2025; Zhang et al.
+2024).
+Fixed-Budget Visual Token Reduction. Existing visual to-
+ken compression methods can be broadly categorized into
+featureabstraction,tokenmerging,andtokendropping.Fea-
+ture abstraction methods resample visual features into a
+fixed number of latent tokens using learnable query-based
+bottlenecks,producingconstant-lengthrepresentationsinde-
+pendent of input resolution, as exemplified by BLIP-2 (Li
+etal.2023a),InstructBLIP(Daietal.2023),andMiniGPT-4
+(Achiam et al. 2023). Token merging methods reduce token
+cardinality by aggregating similar patches into representa-
+tive embeddings based on similarity metrics or hierarchical
+grouping (Bolya et al. 2023; Shang et al. 2025; Han et al.
+2025; Chen et al. 2024a; Yang et al. 2025c). Token drop-
+ping methods instead discard uninformative tokens to accel-
+erate inference. Prior work estimates token importance us-
+ing cross-modal or self-attention scores (Chen et al. 2024b;
+Zhang et al. 2025b; Cao et al. 2024) or pure vision signals
+(Yang et al. 2025a; Zhang et al. 2025a), and progressively
+increases sparsity across layers (Xing et al. 2025). Although
+these approaches differ in scoring mechanisms and prun-
+ing locations, most of them adopt a fixed top-k or prede-
+finedpruningratiosharedacrossallinputs,therebyignoring
+the variability of information density across images. In con-
+trast, E-AdaPrune focuses on token budgeting: it estimates
+an image-specific k∗ from spectral energy and then hands
+this budget to existing token selectors.
+AdaptiveVisualTokenReduction.Toovercomethelimita-
+tionsoffixedbudgets,recentworkhasexploredadaptiveto-
+kenreductionmechanisms.ATP-LLaVA(Yeetal.2025a)in-
+troduces learnable thresholds to determine instance-specific
+andlayer-wisepruningratiosthroughanadaptivetokenprun-
+ingmodule.VCM(Luoetal.2025)formulatesadaptivecom-
+pressionasavisionconceptmodelingproblem,dynamically
+extracting task-relevant concepts via a forward–backward
+optimization procedure. VisionThink (Yang et al. 2025b)
+further employs reinforcement learning to decide whether
+low-resolution inputs suffice or higher-resolution imagesare
+necessaryforreasoning.Thesemethodspaysubstantialcosts
+associated with training, optimization, or policy learning to
+enabledynamicbehavior.Incontrast,E-AdaPrunecomputes
+an image-specific budget directly from the visual features
+already produced during inference, without threshold learn-
+ing, iterative optimization, or policy training. Because bud-
+getdeterminationisdecoupledfromtokenscoring,thesame
+spectral budgeter can be integrated with selectors based on
+cross-modal attention, progressive pruning, or image-only
+redundancy.
+
+### PAGE 3
+Method
+Preliminaries of Vision-Language Models
+ModernVLMstypicallyconsistofthreecorecomponents:a
+vision encoder EV , a projector P, and an LLM L (Li et al.
+2023a; Alayrac et al. 2022; Liu et al. 2023, 2024a,b). EV
+maps an input image X V into a visual feature space:
+ZV = EV (X V ) ∈ Rnv ×dv , (1)
+where nv and dv denote the number of output visual tokens
+and their feature dimensions. Subsequently, the projector P
+aligns these visual tokens into the text embedding space:
+HV = P(ZV ) ∈ Rnv ×dt , (2)
+where dt is the text hidden dimension. The LLM, composed
+ofatextencoder Et andan M-layerTransformerdecoder F,
+processes the concatenated visual and textual features:
+Y = F
+[
+HV ; Et(X T ) ] . (3)
+Here, X T represents the input text, including system
+prompts, user queries, and dialogue history, while [·; ·] de-
+notes the concatenation operation and Y is the generated
+output sequence. Since the computational complexity of the
+self-attention mechanism grows quadratically with the se-
+quence length, the number of visual tokens nv remains a
+primary efficiency bottleneck of VLMs.
+E-AdaPrune: Energy-Based Adaptive Pruning
+Idea Overview. The core idea of E-AdaPrune is to re-
+placethefixedtokenbudget k withanimage-specificbudget
+inferred from the spectral energy of visual features. As il-
+lustrated in Fig. 2, static pruning imposes the same top-k
+budget on every input, whereas E-AdaPrune first estimates
+animage-specifictokenbudget k∗ andsubsequentlypassesit
+tothedownstreamtokenselector.Althoughdocumentunder-
+standing and high-precision Optical Character Recognition
+(OCR)oftendemandalargerorevencompletetokenbudget
+(Li et al. 2025a), we argue that such requirements can be
+identified directly from the image feature space, obviating
+the need for task-specific heuristics.
+To implement this observation, we decouple visual com-
+pression into two stages: an energy-based image-specific to-
+ken budget k determination stage followed by a top-k token
+selection stage. This decoupling offers substantial architec-
+tural flexibility, enabling the dynamic and image-specific
+budgets k inferred by E-AdaPrune to be seamlessly com-
+bined with a broad range of top-k token selection strategies.
+These strategies have been actively investigated in recent
+years and include both text-aware selectors, such as FastV
+(Chenetal.2024b)andPyramidDrop(Xingetal.2025),and
+image-onlyselectors,suchasVisionZip(Yangetal.2025a).
+In essence, E-AdaPrune provides a plug-and-play solution
+for determining how many visual tokens should be retained,
+while allowing stronger selectors developed in the future to
+determine which visual tokens to preserve, thereby enabling
+further performance improvements.
+Sparse Information
+Dense Information
+Text token
+Visual token
+(a)
+(b)
+LLM
+Layer N+1
+LLM
+Layer N
+Vision
+Encoder Projector
+Tokenizer
+1
+ 2
+Text token
+Visual token
+LLM
+Layer 
+N+1
+LLM
+Layer
+N
+Vision
+Encoder
+E-AdaPrune
+V
+R
+V
+R
+Fixed budget
+V
+R
+V
+R
+Adaptive budget
+Figure 2: Comparison of static and adaptive pruning. E-
+AdaPrune determines a content-aware budget k∗ via an
+image-specific energy criterion, optimizing token retention
+forvaryinginformationdensities. V and Rdenotetokenim-
+portance scores and rankings.
+Algorithm 1: Image-specific Token Budget Determination
+Input: Visual Features ZV ∈ Rnv ×dv , Energy Ratio τ
+Output: Token Budget k∗
+1: (U, S, V⊤) ← SVD(ZV )
+2: σ ← diag(S)
+3: n = min(nv , dv )
+4: Etotal ← ∑n i=1 σ2 i
+5: for k = 1 to n do
+6: C(k) ←
+∑k
+i=1 σ2 i
+Etotal
+7: if C(k) ≥ τ then
+8: k∗ ← k
+9: break
+10: end if
+11: end for
+12: return k∗
+Energy Spectrum as Information Richness Indicator.
+We build upon prior studies that employ Singular Value
+Decomposition (SVD) to compactly represent image and
+video signals (Sadek 2012; Benjamin Erichson, Brunton,
+and Nathan Kutz 2017) and characterize feature matrices
+through their singular-value spectra (Chen et al. 2019; Liu
+et al. 2025; Chen et al. 2025). Inspired by these findings, we
+leverage the spectrum of the visual feature matrix to quan-
+tify theconcentration of imageinformation. Specifically,we
+decompose the visual feature matrix using SVD as follows:
+(U, S, V⊤) = SVD(ZV ), (4)
+where the singular values σ = diag(S) characterize the en-
+ergy captured along the corresponding singular directions.
+Accordingly, each squared singular value σ2 i represents the
+spectral energy captured by the i-th singular direction, and
+the total energy of the feature space is given by their sum:
+Etotal =
+n∑
+i=1
+σ2 i , (5)
+where n = min(nv , dv )denotesthetotalnumberofsingular
+values. This energy decomposition enables us to character-
+ize the information density of an image in terms of spectral
+concentration.Highlyredundantimages,e.g.,simplecasein
+Figure 3 exhibit a rapidly decaying spectrum, with only a
+few principal components accounting for most of the total
+
+### PAGE 4
+Whatbeer is the yellow 
+sign advertising?
+Corona.
+Which brand of phone is 
+this?
+LG.
+(259tokens)
+(95tokens)
+Whatbeer is the yellow 
+sign advertising?
+Bud light.
+(159 tokens)
+Which brand of phone is 
+this?
+LG.
+ (159tokens)
+HardCase
+SimpleCase
+(a) FastVw/ fixed token budget (b) FastV+E-AdaPrune
+Figure 3: Representative examples illustrating the benefits of controlling the visual token budget from an energy perspective.
+The hard case contains substantially richer information than the simple case. (a) Under a fixed token budget, FastV uniformly
+retains 159 tokens for both cases. This budget is redundant for the simple case but insufficient to preserve critical details in the
+hard case, resulting in an incorrect VQA result. (b) With E-AdaPrune, FastV is assigned an image-specific budget based on the
+correspondingenergyspectrum.Forthehardcase,thebudgetisincreasedto259tokens,enablingthemodeltopreservecritical
+information(e.g.,labelsonbottlesandsigns)andproducethecorrectanswer.Forthesimplecase,fewertokensareallocatedto
+the uninformative background while the answer remains correct. Green ellipses highlight regions exhibiting visible differences
+in token allocation, while green and red texts denote correct and incorrect answers, respectively.
+energy. In contrast, complex scenes, e.g., hard case in Fig-
+ure 3 containing densely distributed information produce a
+flatter spectrum, suggesting that their information is spread
+across a broader range of components.
+Determine Image-specific Token Budget. Based on the
+energyspectrumofeachimage,wederiveanimage-specific
+token budget by identifying the smallest rank k∗ whose cu-
+mulativeenergyaccountsforatleastapredefinedproportion
+τ of the total spectral energy:
+k∗ = min
+{
+k ∈ {1, . . . , n} |
+∑k
+i=1 σ2 i∑n
+i=1 σ2 i ≥ τ
+}
+(6)
+The complete procedure is summarized in Algorithm 1.
+AdvantagesofControllingTokenBudgetfromanEnergy
+Perspective.Comparedwithdirectlyspecifyingafixedtoken
+budget k, controlling the image-specific budget k∗ through
+energy ratio τ offers two primary advantages.
+First,itenablesthetokenbudgettobeadaptivelydetermined
+for each image based on its information richness. As illus-
+tratedbytwoexampleimagesinFigure3,theirenergyspec-
+tra,shownintherightmostplots,exhibitdifferentspectralde-
+caypatterns.Thus,underthesameenergyratioof τ = 99%,
+E-AdaPrune naturally assigns distinct image-specific token
+budgets: k∗ = 259 for the hard case and k∗ = 95 for the
+simple. In contrast, assigning a uniform fixed budget, as il-
+lustrated in Figure 3(a), results in an inefficient allocation of
+visual tokens that fails to accommodate the distinct require-
+ments of both cases.
+Second,theenergyratio τ providesasmoothoperatingpoint
+for balancing accuracy and token compression. As shown
+in Figure 4, directly varying the token budget k leads to a
+highly nonlinear performance trajectory, with rapid changes
+followedbygradualsaturation.Bycontrast,adjusting τ pro-
+duces a substantially smoother, approximately linear vari-
+ation in performance. We do not claim that a universally
+optimal τ exists across all deployment scenarios. Rather, τ
+97 98 99 100
+τ (%)
+60
+70
+80
+90
+100
+Score / base (%)
+ (a)
+POPE
+100 300 576
+Mean k
+60
+70
+80
+90
+100
+Score / base (%)
+ (b)
+POPE
+97 98 99 100
+τ (%)
+90.0
+92.5
+95.0
+97.5
+100.0
+Score / base (%)
+ (c)
+TextVQA
+100 300 576
+Mean k
+90.0
+92.5
+95.0
+97.5
+100.0
+Score / base (%)
+ (d)
+TextVQA
+Figure 4: Energy ratio τ v.s. token count k as an operating
+point for task performance and token efficiency trade-off.
+(a)(c) We vary the energy ratio τ from 97.0% to 100% for
+FastV+E-AdaPruneandevaluateitsperformanceonPOPE/-
+TextVQA benchmarks. (b)(d) For each setting in (a)(c), we
+examine the token count k. Compared with token count k,
+energy ratio τ provides a smoother operating point.
+facilitatesadaptationtopracticalrequirements:alower τ may
+bepreferredwhenmemoryconstraintsarethedominantfac-
+tor and the application is not safety-critical. To ensure fair
+comparisons, we use the same prespecified τ values across
+all corresponding experimental settings.
+Evaluation
+In this section, we evaluate E-AdaPrune by addressing the
+following research questions:
+• RQ1: Can E-AdaPrune adaptively assign token budgets to
+imageswithvaryinglevelsofinformationrichness,reducing
+token usage while preserving VLM performance on simple
+cases and allocating more tokens to hard cases to improve
+performance, and generalize across VLM backbones?
+• RQ2: Can E-AdaPrune be seamlessly integrated with di-
+verse token selectors employing different pruning criteria
+
+### PAGE 5
+(a)
+(
+b
+ )
+(
+c
+)
+ (
+d
+ )
+(a)Qwen 95 (b)13b (c)next (d)7B / bdc99
+Figure 5: Matched budget results with FastV on (a) Qwen2.5-VL-3B at τ = 95.0%, (b) LLaVA-1.5-13B at τ = 99.0%, (c)
+LLaVA-NeXT-8Bat τ = 99.0%,and(d)LLaVA-1.5-7Bat τ = 99.0%.Barsshowretainedvisualtokens,andlinesshowsubset
+accuracy. Simple and hard denote samples assigned fewer and more tokens than the dataset mean, respectively.
+and consistently deliver performance improvements?
+• RQ3: Does E-AdaPrune introduce an acceptable level of
+computational overhead for token budget determination?
+Experimental Setup
+EvaluationBenchmarks. WeadoptcomprehensiveVLM
+benchmarksforevaluation,includingPOPE(Lietal.2023b),
+SQA (Lu et al. 2022), TextVQA (Singh et al. 2019), GQA
+(HudsonandManning2019),SEED-Bench(SEED)(Lietal.
+2024), and MME (Fu et al. 2025), which provide sample-
+level performance measurements for fine-grained analysis.
+WefurtherreportoverallresultsonMMBench/MMBenchCN
+(Liu et al. 2024c), and MM-Vet (Yu et al. 2023).
+VLM Backbones. We evaluate our method across VLM
+backbones from diverse model families and at different
+scales,includingQwen2.5-VL-3B(Baietal.2025),LLaVA-
+1.5-7B, LLaVA-NeXT-8B (Liu et al. 2024b), and LLaVA-
+1.5-13B (Liu et al. 2023) to address RQ1.
+Token Selectors. We integrate E-AdaPrune with diverse
+token selection strategies, including FastV (Chen et al.
+2024b), PyramidDrop (PDrop) (Xing et al. 2025), and Vi-
+sionZip (Yang et al. 2025a), to evaluate its effectiveness in a
+plug-and-play setting (RQ2). Their vanilla implementations
+employ fixed token budgets. Detailed descriptions of these
+selectors are provided in the Appendix.
+Evaluation across Various VLM backbones (RQ1)
+Evaluation Methodology. For each benchmark, we apply
+E-AdaPrune with a predefined energy ratio τ to determine
+an image-specific token budget. We then compute the aver-
+age token budget across the benchmark and use this value
+as the uniform budget for the fixed-budget baseline, thereby
+ensuring a fair comparison under the same average token
+consumption. All methods use deterministic decoding and
+the same evaluation scripts and answer-parsing rules. Full
+implementation details and reproducibility settings are pro-
+vided in the Appendix. For fine-grained analysis, we parti-
+tionthesamplesintotwogroups:simplecases,whichreceive
+fewer tokens under E-AdaPrune than under the fixed-budget
+baseline, and hard cases, which receive more tokens. These
+are operational labels based on the assigned rank, not in-
+dependent annotations of semantic difficulty. Using FastV
+as the token selector, we evaluate the two groups separately
+acrossdiverseVLMbackbonesandreporttheresultsinFig-
+ure 5. Due to space constraints, we present results for one
+representativevalueof τ inthemaintextandprovideresults
+for additional settings in the Appendix.
+Main Results. For each model and benchmark, we com-
+pare adaptive allocation with a fixed FastV baseline under
+thesameaveragevisualtokenbudget,andseparatelyanalyze
+simpleandhardcases.Weevaluaterepresentativeaccuracy-
+efficiency operating points using τ = 95.0% for Qwen2.5-
+VL-3B and τ = 99.0% for the LLaVA backbones. Figure 5
+shows that across all four backbones, E-AdaPrune removes
+a substantial amount of redundant computation from sim-
+ple cases and converts the saved budget into larger gains
+on information rich cases. Notably, on SQAI with LLaVA-
+1.5-13B, E-AdaPrune reduces the average token count for
+simple cases from 114.5 to 76.5, saving 33.2% of the tokens
+while improving accuracy by 1.16% from 71.3 to 72.1. The
+saved budget is redirected to hard cases, where the average
+token count increases by 30.4% from 114.5 to 149.4 and
+accuracy improves by 1.42% from 73.8 to 74.8. An even
+largerhardcasegainappearsonQwen2.5-VL-3B.OnSQAI,
+simple cases use 35.8% fewer tokens with a relative accu-
+racydecreaseofonly0.52%,whilehardcasesreceive52.5%
+moretokensandachievea1.94%relativeaccuracyimprove-
+
+### PAGE 6
+vz Pd
+ fastv 99
+(a)
+ (b)
+ (c)
+Figure 6: Matched budget results on LLaVA-1.5-7B at τ = 99.0% with (a) VisionZip, (b) PDrop, and (c) FastV. Bars show
+retained visual tokens, and lines show subset accuracy.
+Method MMVet MMB MMBCN Avg.
+Base 31.1 64.3 58.3 100.0%
+τ=99.8% 298 261 261 273
+FastV 28.9(92.9%) 64.0(99.5%) 58.3(100.0%) 97.5%
+FastV+E 30.0(96.5%) 64.7(100.6%) 58.7(100.7%) 99.3%
+PDrop 31.9(102.6%) 65.0(101.1%) 58.5(100.3%) 101.3%
+PDrop+E 33.5(107.7%) 65.2(101.4%) 59.1(101.4%) 103.5%
+VisionZip 31.1(100.0%) 64.0(99.5%) 57.4(98.5%) 99.3%
+VisionZip+E 31.9(102.6%) 64.1(99.7%) 58.6(100.5%) 100.9%
+Table 1: Overall LLaVA-1.5-7B results at τ = 99.8% on
+MMVet, MMB, and MMBCN. "+E" denotes energy based
+adaptivebudgeting.Avg.iscomputedoverthethreereported
+relative scores.
+ment from 82.0 to 83.6. The same favorable allocation pat-
+tern appears on LLaVA-NeXT-8B and LLaVA-1.5-7B. On
+TextVQA with LLaVA-NeXT-8B and MME with LLaVA-
+1.5-7B, E-AdaPrune reduces the simple case token budget
+by 24.6% while improving accuracy by 0.63% and 0.67%,
+respectively. It then increases the hard case token budget
+by approximately 24%, yielding further accuracy gains of
+0.37% and 0.72%, respectively. Additional energy ratios in
+the Appendix reproduce this allocation pattern and confirm
+that E-AdaPrune remains effective across various τ settings.
+Evaluation across Various Token Selectors (RQ2)
+EvaluationMethodology. Wefollowthemethodologyde-
+scribed in the previous section, conducting a fine-grained
+analysis of simple and hard cases. Here, we use LLaVA-
+1.5-7B as the VLM backbone and report the results across
+diverse token selectors in Figure 6 and Table 1.
+Method Metric Compression Ratio
+0% 55% 78%
+VisionZip (Fixed Token) MMB 64.3 64.0 62.2 Time (s) 933 722 628
+MMB 64.3 64.1 62.5VisionZip+E-AdaPrune Time (s) 933 843 781
+Table2:EfficiencyandPerformancewithConventionalSVD.
+Main Results. We evaluate the generalization of E-
+AdaPrune across VisionZip, PDrop, and FastV on LLaVA-
+1.5-7B.Foreachselector,weretainitsoriginaltokenscoring
+rule and compare adaptive allocation with its fixed budget
+counterpartunderthesameaveragevisualtokenbudget.Fig-
+ure6showsthatE-AdaPruneconsistentlyreducestokensfor
+simple cases and redirects the saved budget to hard cases
+acrossallthreeselectors.Mostnotably,withFastVonMME,
+simple cases use 24.6% fewer tokens while accuracy im-
+proves by 0.67%, whereas hard cases receive approximately
+24%moretokensandimproveby0.72%.VisionZiponPOPE
+shows the same favorable allocation, with 16.1% fewer to-
+kens and a 0.45% accuracy improvement for simple cases,
+and 14.5% more tokens and a 0.45% improvement for hard
+cases.WithPDroponGQA,thecorrespondingtokenchanges
+are 16.0% fewer and 15.0% more, while accuracy improves
+by 0.11% and 1.07%. These consistent gains show that E-
+AdaPrunegeneralizesacrossselectorswithdifferentpruning
+criteria without changing their selection mechanisms.
+To complement the fine-grained results at τ = 99.0%, we
+evaluate a higher-retention operating point at τ = 99.8% on
+threeadditionalbenchmarks.Sincesamplelevelcorrectness
+isunavailableforMMVet,MMBench,andMMBenchCN,we
+report their overall scores in Table 1. E-AdaPrune consis-
+
+### PAGE 7
+tently improves all three selectors across the three bench-
+marks, increasing their average relative scores by up to
+2.17%. The complete results in Table 1 further show im-
+provements in all nine selector-benchmark combinations.
+Efficiency Evaluation (RQ3)
+Evaluation Methodology. Compared with a fixed visual
+token budget, E-AdaPrune performs SVD on the visual fea-
+ture matrix to derive an adaptive and image-specific token
+budget. To quantify the resulting computational overhead,
+we use VisionZip as the token selector because it physi-
+cally removes redundant tokens and thus provides a faith-
+ful measurement of computational efficiency. By contrast,
+FastV and PDrop primarily mask token computation with-
+out reducing the actual token sequence, potentially biasing
+efficiency measurements. We compare the execution times
+of VisionZip with a fixed token budget and VisionZip+E-
+AdaPrune on MMBench, using LLaVA-1.5-7B as the VLM
+backbone and an NVIDIA A6000 GPU. Following previous
+evaluation methodology, we ensure that both have the same
+average token consumption. The results are in Table 2.
+MainResults. Althoughthetotalexecutiontimedecreases
+as the compression ratio increases, VisionZip+E-AdaPrune
+stillincursanoticeablylongerruntimethanVisionZipalone.
+At 78%compressionratio,VisionZiprequires 628s,whereas
+VisionZip+E-AdaPrune requires 781s. Since both methods
+operate under the same average token consumption, this ad-
+ditionallatencydoesnotarisefromVLMinferencebutfrom
+the budget determination procedure in E-AdaPrune. In par-
+ticular, performing a full SVD on the visual feature matrix
+introduces non-negligible computational overhead.
+Improving Efficiency via rSVD. We then investigate
+whether standard randomized SVD (rSVD) (Halko, Mar-
+tinsson, and Tropp 2011; Mahoney 2011) can alleviate this
+computational overhead. rSVD first projects the visual fea-
+tures onto a lower-dimensional random subspace and sub-
+sequently estimates the dominant singular-value spectrum
+from the compressed matrix. A complete description of the
+algorithmisprovidedinthesupplementarymaterial.Table3
+demonstratesthatrSVDsubstantiallyalleviatesthecomputa-
+tional bottleneck. Exact SVD incurs an additional latency of
+35 ms per image, whereas rSVD with a target dimension of
+t = 300 and q = 2 power iterations reduces this overhead to
+8mswhilepreservingthesameMMBscoreof 62.5.Regard-
+ing the hyperparameter q in rSVD, omitting it (q = 0) can
+leadtoanoverestimationoftheaveragevisual-tokenbudget,
+particularly at smaller target dimensions. In practice, q = 2
+provides a stable approximation to exact SVD, while larger
+values of q yield negligible benefits relative to their latency
+cost.
+EfficiencyunderBatchServing. VLMdeploymentscom-
+monly use batched inference. Adaptive budgets improve to-
+kenallocationunderthesametotalbudget.However,mixing
+simple and hard cases produces different sequence lengths
+and increases padding overhead during prefill. We evalu-
+ate it using LLaVA-1.5-13B with VisionZip+E-AdaPrune.
+We sample 1024 VQA requests from POPE/TextVQA, pre-
+Method Dim(t) Avg. Token Time(s) Latency(ms) MMB
+Base - 576 895 - 64.3
+VisionZip - 130 628 - 62.2
+basic SVD 1024 130 781 35 62.5
+rSVD (q = 2) 500 130 701 17 62.5
+rSVD (q = 1) 500 130 687 13 62.5
+rSVD (q = 0) 500 131 695 15 62.4
+rSVD (q = 2) 400 130 702 17 62.5
+rSVD (q = 1) 400 130 678 11 62.5
+rSVD (q = 0) 400 136 685 13 62.8
+rSVD (q = 2) 300 130 660 8 62.5
+rSVD (q = 1) 300 131 679 12 62.4
+rSVD (q = 0) 300 156 658 7 62.8
+Table 3: Efficiency improvement with rSVD. Latency de-
+notes the extra per-image overhead relative to VisionZip.
+Metric Schedule B1 B4 B8 B16
+TTFT(ms/request)
+FIFO
+170.1
+164.5 170.7 178.1
+Random 164.8 171.1 178.5
+Bucketed 159.3 164.7 170.3
+Pad(%)
+FIFO
+0
+18.0 28.4 40.2
+Random 18.6 28.9 40.8
+Bucketed 11.8 20.8 30.8
+Table 4: Efficiency under Batch Serving.
+compute each retained token length, and form batches of
+size 4, 8, and 16. We evaluate various strategies, includ-
+ing first-in first-out (FIFO), random shuffling, and buck-
+eted batching that groups requests by their final prefill
+lengths. We measure Time to first token (TTFT) that in-
+cludes preprocessing and batched VLM prefill until the
+first token logits are produced, and excludes network and
+queueing latency. We also measure padding overhead as
+batch padded tokens/true prefill tokens − 1. We compute it
+over the complete prefill sequence, including retained vi-
+sual tokens and text prompt tokens. As shown in Table 4,
+unbatched serving has an average latency of 170.1 ms per
+request and no padding. Batched serving initially lowers la-
+tencythroughbetterGPUutilizationandlowerkernellaunch
+overhead. Padding increases with batch size because larger
+batches are more likely to contain requests with long token
+budgets.BucketedbatchingreducesbothTTFTandpadding
+bygroupingrequestswithsimilarlengths.Thus,adaptivevi-
+sualtokenbudgetsremainefficientinbatchedserving,while
+length aware scheduling limits their padding cost.
+Conclusion
+This paper identifies fixed visual token budgeting as an in-
+dependent bottleneck in efficient VLM inference. We intro-
+duced E-AdaPrune, a training-free adaptive budgeter that
+estimates image-specific visual token budgets from spectral
+energy and passes them to existing token selectors. Under
+matched average token budgets, E-AdaPrune successfully
+adapts the token budget to images with varying informa-
+tionrichness,improvinginferenceefficiencyortaskaccuracy
+across diverse VLMs, token selectors, and benchmarks.
+
+### PAGE 8
+References
+Achiam, J.; Adler, S.; Agarwal, S.; Ahmad, L.; Akkaya, I.;
+Aleman, F. L.; Almeida, D.; Altenschmidt, J.; Altman, S.;
+Anadkat, S.; et al. 2023. Gpt-4 technical report. arXiv
+preprint arXiv:2303.08774.
+Alayrac, J.-B.; Donahue, J.; Luc, P.; Miech, A.; Barr, I.;
+Hasson, Y.; Lenc, K.; Mensch, A.; Millican, K.; Reynolds,
+M.; et al. 2022. Flamingo: a visual language model for few-
+shot learning. Advances in neural information processing
+systems, 35: 23716–23736.
+Bai, J.; Bai, S.; Yang, S.; Wang, S.; Tan, S.; Wang, P.; Lin,
+J.; Zhou, C.; and Zhou, J. 2023. Qwen-VL: A Versatile
+Vision-Language Model for Understanding, Localization,
+TextReading,andBeyond.arXivpreprintarXiv:2308.12966.
+Bai,S.;Chen,K.;Liu,X.;Wang,J.;Ge,W.;Song,S.;Dang,
+K.; Wang, P.; Wang, S.; Tang, J.; Zhong, H.; Zhu, Y.; Yang,
+M.; Li, Z.; Wan, J.; Wang, P.; Ding, W.; Fu, Z.; Xu, Y.;
+Ye, J.; Zhang, X.; Xie, T.; Cheng, Z.; Zhang, H.; Yang, Z.;
+Xu, H.; and Lin, J. 2025. Qwen2.5-VL Technical Report.
+arXiv:2502.13923.
+Benjamin Erichson, N.; Brunton, S. L.; and Nathan Kutz, J.
+2017. Compressed singular value decomposition for image
+and video processing. In Proceedings of the IEEE Inter-
+nationalConferenceonComputerVisionWorkshops,1880–
+1888.
+Bolya, D.; Fu, C.-Y.; Dai, X.; Zhang, P.; Feichtenhofer, C.;
+andHoffman,J.2023. TokenMerging:YourViTButFaster.
+In The Eleventh International Conference on Learning Rep-
+resentations.
+Cai, M.; Yang, J.; Gao, J.; and Lee, Y. J. 2025. Matryoshka
+Multimodal Models. In The Thirteenth International Con-
+ference on Learning Representations.
+Cao, J.; Ye, P.; Li, S.; Yu, C.; Tang, Y.; Lu, J.; and Chen,
+T. 2024. Madtp: Multimodal alignment-guided dynamic to-
+kenpruningforacceleratingvision-languagetransformer. In
+ProceedingsoftheIEEE/CVFconferenceoncomputervision
+and pattern recognition, 15710–15719.
+Chen, H.; Wang, Z.; Tao, R.; Wei, H.; Xie, X.; Sugiyama,
+M.;Raj,B.;andWang,J.2025. Impactofnoisysupervision
+infoundationmodellearning. IEEETransactionsonPattern
+Analysis and Machine Intelligence.
+Chen, J.; Ye, L.; He, J.; Wang, Z.-Y.; Khashabi, D.; and
+Yuille, A. 2024a. Efficient large multi-modal models via
+visualcontextcompression. Advancesinneuralinformation
+processing systems, 37: 73986–74007.
+Chen, L.; Zhao, H.; Liu, T.; Bai, S.; Lin, J.; Zhou, C.;
+and Chang, B. 2024b. An image is worth 1/2 tokens af-
+ter layer 2: Plug-and-play inference acceleration for large
+vision-language models. In European Conference on Com-
+puter Vision, 19–35. Springer.
+Chen,X.;Wang,S.;Long,M.;andWang,J.2019. Transfer-
+ability vs. discriminability: Batch spectral penalization for
+adversarial domain adaptation. In International conference
+on machine learning, 1081–1090. PMLR.
+Dai,W.;Li,J.;Li,D.;Tiong,A.;Zhao,J.;Wang,W.;Li,B.;
+Fung,P.N.;andHoi,S.2023. Instructblip:Towardsgeneral-
+purposevision-languagemodelswithinstructiontuning. Ad-
+vancesinneuralinformationprocessingsystems,36:49250–
+49267.
+Du, Z.; Qian, Y.; Liu, X.; Ding, M.; Qiu, J.; Yang, Z.; and
+Tang, J. 2022. Glm: General language model pretraining
+with autoregressive blank infilling. In Proceedings of the
+60th Annual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), 320–335.
+Fu,C.;Chen,P.;Shen,Y.;Qin,Y.;Zhang,M.;Lin,X.;Yang,
+J.;Zheng,X.;Li,K.;Sun,X.;Wu,Y.;Ji,R.;Shan,C.;andHe,
+R. 2025. MME: A Comprehensive Evaluation Benchmark
+for Multimodal Large Language Models. In The Thirty-
+ninth Annual Conference on Neural Information Processing
+Systems Datasets and Benchmarks Track.
+Halko,N.;Martinsson,P.-G.;andTropp,J.A.2011. Finding
+structurewithrandomness:Probabilisticalgorithmsforcon-
+structingapproximatematrixdecompositions. SIAMreview,
+53(2): 217–288.
+Han, Y.; Liu, X.; Zhang, Z.; Ding, P.; Wang, D.; Chen,
+H.; Yan, Q.; and Huang, S. 2025. Filter, Correlate, Com-
+press: Training-Free Token Reduction for MLLM Accelera-
+tion. arXiv:2411.17686.
+Hudson,D.A.;andManning,C.D.2019.Gqa:Anewdataset
+for real-world visual reasoning and compositional question
+answering. In Proceedings of the IEEE/CVF conference on
+computer vision and pattern recognition, 6700–6709.
+Khaki, S.; Guo, J.; Tang, J.; Yang, S.; Chen, Y.; Plataniotis,
+K. N.; Lu, Y.; Han, S.; and Liu, Z. 2025. SparseVILA:
+Decoupling Visual Sparsity for Efficient VLM Inference. In
+Proceedings of the IEEE/CVF International Conference on
+Computer Vision (ICCV), 23784–23794.
+Li, B.; Ge, Y.; Ge, Y.; Wang, G.; Wang, R.; Zhang, R.;
+and Shan, Y. 2024. Seed-bench: Benchmarking multimodal
+large language models. In Proceedings of the IEEE/CVF
+Conference on Computer Vision and Pattern Recognition,
+13299–13308.
+Li, J.; Li, D.; Savarese, S.; and Hoi, S. 2023a. Blip-2: Boot-
+strappinglanguage-imagepre-trainingwithfrozenimageen-
+coders and large language models. In International confer-
+ence on machine learning, 19730–19742. PMLR.
+Li,K.;Goyal,S.;Semedo,J.D.;andKolter,J.Z.2025a. In-
+ferenceOptimalVLMsNeedFewerVisualTokensandMore
+Parameters. In The Thirteenth International Conference on
+Learning Representations.
+Li, Y.; Du, Y.; Zhou, K.; Wang, J.; Zhao, W. X.; and Wen,
+J.-R. 2023b. Evaluating object hallucination in large vision-
+language models. In Proceedings of the 2023 conference on
+empiricalmethodsinnaturallanguageprocessing,292–305.
+Li, Z.; Wu, X.; Du, H.; Nghiem, H.; and Shi, G. 2025b.
+Benchmark evaluations, applications, and challenges of
+large vision language models: A survey. arXiv preprint
+arXiv:2501.02189, 1: 1.
+Lin, Z.; Lin, M.; Lin, L.; and Ji, R. 2025. Boosting multi-
+modal large language models with visual tokens withdrawal
+
+### PAGE 9
+for rapid inference. In Proceedings of the AAAI Conference
+on Artificial Intelligence, volume 39, 5334–5342.
+Liu, H.; Li, C.; Li, Y.; and Lee, Y. J. 2024a. Improved
+baselines with visual instruction tuning.
+Liu, H.; Li, C.; Li, Y.; Li, B.; Zhang, Y.; Shen, S.; and Lee,
+Y. J. 2024b. LLaVA-NeXT: Improved reasoning, OCR, and
+world knowledge.
+Liu,H.;Li,C.;Wu,Q.;andLee,Y.J.2023.VisualInstruction
+Tuning. InThirty-seventhConferenceonNeuralInformation
+Processing Systems.
+Liu, X.; Hu, T.; Yi, P.; Pan, Q.; Ma, H.; Jiang, Y.; and Li,
+B. 2025. Defending Against Transfer-Based Adversarial At-
+tacksUsingSVD-DrivenFeatureEvolution. InProceedings
+oftheComputerVisionandPatternRecognitionConference,
+703–711.
+Liu, Y.; Duan, H.; Zhang, Y.; Li, B.; Zhang, S.; Zhao, W.;
+Yuan,Y.;Wang,J.;He,C.;Liu,Z.;etal.2024c.Mmbench:Is
+your multi-modal model an all-around player? In European
+conference on computer vision, 216–233. Springer.
+Lu,P.;Mishra,S.;Xia,T.;Qiu,L.;Chang,K.-W.;Zhu,S.-C.;
+Tafjord,O.;Clark,P.;andKalyan,A.2022. Learntoexplain:
+Multimodal reasoning via thought chains for science ques-
+tion answering. Advances in neural information processing
+systems, 35: 2507–2521.
+Luo, R.; Shan, R.; Chen, L.; Liu, Z.; Wang, L.; Yang, M.;
+and Xia, X. 2025. VCM: Vision Concept Modeling with
+Adaptive Vision Token Compression via Instruction Fine-
+Tuning. In The Thirty-ninth Annual Conference on Neural
+Information Processing Systems.
+Mahoney,M.W.2011. Randomizedalgorithmsformatrices
+and data. Foundations and Trends® in Machine Learning,
+3(2): 123–224.
+OpenAI. 2023. GPT-4V(ision) System Card.
+Sadek, R. A. 2012. SVD Based Image Processing Appli-
+cations: State of The Art, Contributions and Research Chal-
+lenges.InternationalJournalofAdvancedComputerScience
+and Applications, 3(7).
+Shang, Y.; Cai, M.; Xu, B.; Lee, Y. J.; and Yan, Y. 2025.
+Llava-prumerge:Adaptivetokenreductionforefficientlarge
+multimodal models. In Proceedings of the IEEE/CVF Inter-
+national Conference on Computer Vision, 22857–22867.
+Singh,A.;Natarajan,V.;Shah,M.;Jiang,Y.;Chen,X.;Batra,
+D.;Parikh,D.;andRohrbach,M.2019. Towardsvqamodels
+that can read. In Proceedings of the IEEE/CVF conference
+on computer vision and pattern recognition, 8317–8326.
+Vaswani,A.;Shazeer,N.;Parmar,N.;Uszkoreit,J.;Jones,L.;
+Gomez,A.N.;Kaiser,Ł.;andPolosukhin,I.2017. Attention
+is all you need. Advances in neural information processing
+systems, 30.
+Wang, P.; Bai, S.; Tan, S.; Wang, S.; Fan, Z.; Bai, J.; Chen,
+K.; Liu, X.; Wang, J.; Ge, W.; et al. 2024. Qwen2-vl: En-
+hancing vision-language model’s perception of the world at
+any resolution. arXiv preprint arXiv:2409.12191.
+Xing, L.; Huang, Q.; Dong, X.; Lu, J.; Zhang, P.; Zang, Y.;
+Cao, Y.; He, C.; Wang, J.; Wu, F.; et al. 2025. Conical vi-
+sualconcentrationforefficientlargevision-languagemodels.
+In Proceedings of the IEEE/CVF Conference on Computer
+Vision and Pattern Recognition, 14593–14603.
+Yang, S.; Chen, Y.; Tian, Z.; Wang, C.; Li, J.; Yu, B.; and
+Jia, J. 2025a. Visionzip: Longer is better but not necessary
+invisionlanguagemodels. InProceedingsoftheIEEE/CVF
+Conference on Computer Vision and Pattern Recognition,
+19792–19802.
+Yang,S.;Li,J.;Lai,X.;Wu,J.;Li,W.;MA,Z.;Yu,B.;Zhao,
+H.; and Jia, J. 2025b. VisionThink: Smart and Efficient
+Vision Language Model via Reinforcement Learning. In
+The Thirty-ninth Annual Conference on Neural Information
+Processing Systems.
+Yang, S.; Xu, R.; Cui, C.; Wang, T.; Lin, D.; and Pang, J.
+2025c. Vflowopt:Atokenpruningframeworkforlmmswith
+visualinformationflow-guidedoptimization. InProceedings
+oftheIEEE/CVFInternationalConferenceonComputerVi-
+sion, 23924–23934.
+Yao, L.; Xing, L.; Shi, Y.; Li, S.; Liu, Y.; Dong, Y.; Zhang,
+Y.-F.; Li, L.; Dong, Q.; Dong, X.; et al. 2025. Towards
+Efficient Multimodal Large Language Models: A Survey on
+Token Compression. Authorea Preprints.
+Ye, X.; Gan, Y.; Ge, Y.; Zhang, X.-P.; and Tang, Y. 2025a.
+Atp-llava: Adaptive token pruning for large vision language
+models. In Proceedings of the IEEE/CVF Conference on
+Computer Vision and Pattern Recognition, 24972–24982.
+Ye, X.; Gan, Y.; Huang, X.; Ge, Y.; and Tang, Y. 2025b.
+Voco-llama: Towards vision compression with large lan-
+guage models. In Proceedings of the Computer Vision and
+Pattern Recognition Conference, 29836–29846.
+Yu, W.; Yang, Z.; Li, L.; Wang, J.; Lin, K.; Liu, Z.; Wang,
+X.; and Wang, L. 2023. Mm-vet: Evaluating large mul-
+timodal models for integrated capabilities. arXiv preprint
+arXiv:2308.02490.
+Zhang, J.; Huang, J.; Jin, S.; and Lu, S. 2024. Vision-
+language models for vision tasks: A survey. IEEE trans-
+actions on pattern analysis and machine intelligence, 46(8):
+5625–5644.
+Zhang, Q.; Cheng, A.; Lu, M.; Zhang, R.; Zhuo, Z.; Cao, J.;
+Guo, S.; She, Q.; and Zhang, S. 2025a. Beyond text-visual
+attention: Exploiting visual cues for effective token pruning
+in vlms. In Proceedings of the IEEE/CVF International
+Conference on Computer Vision, 20857–20867.
+Zhang,Y.;Fan,C.-K.;Ma,J.;Zheng,W.;Huang,T.;Cheng,
+K.;Gudovskiy,D.A.;Okuno,T.;Nakata,Y.;Keutzer,K.;and
+Zhang, S. 2025b. SparseVLM: Visual Token Sparsification
+for Efficient Vision-Language Model Inference. In Forty-
+second International Conference on Machine Learning.
+Zhu, D.; Chen, J.; Shen, X.; Li, X.; and Elhoseiny, M.
+2024.MiniGPT-4:EnhancingVision-LanguageUnderstand-
+ing with Advanced Large Language Models. In The Twelfth
+International Conference on Learning Representations.
+Zou, X.; Lu, D.; Wang, Y.; Yan, Y.; Lyu, Y.; Zheng, X.;
+Zhang, L.; and Hu, X. 2025. Don’t Just Chase “Highlighted
+Tokens” in MLLMs: Revisiting Visual Holistic Context Re-
+tention. In The Thirty-ninth Annual Conference on Neural
+Information Processing Systems.
+
+### PAGE 10
+Appendix
+Compared Baselines
+We integrate E-AdaPrune with three representative visual
+token pruning strategies. FastV (Chen et al. 2024b) is a
+plug-and-play inference acceleration method that identifies
+inefficient attention in deep layers and prunes low-attention
+visual tokens after a specific layer. PyramidDrop (PDrop)
+(Xing et al. 2025) progressively reduces visual redundancy
+by dropping image tokens across multiple stages, maintain-
+ing full tokens in shallow layers while increasing sparsity
+in deeper layers. VisionZip (Yang et al. 2025a) is a text-
+agnosticpruningapproachthatselectsdominantinformative
+tokensandmergestheremainingcontextualtokensbasedon
+semantic similarity before feeding them into the LLM.
+Implementation Details
+For matched-budget comparisons, we first apply a fixed en-
+ergyratio,e.g., τ = 99.8%or τ = 99.0%,toeachbenchmark
+image and compute its adaptive token count. The dataset-
+level mean count is then used as the fixed budget k for the
+correspondingstaticbaseline,soadaptiveandstaticvariants
+use the same average visual-token budget.
+We keep the default baseline configurations except for
+budget selection. FastV (Chen et al. 2024b) prunes visual
+tokens after layer 2. PDrop (Xing et al. 2025) uses pruning
+layers [8, 16, 24] and clamps ρ to [0.4, 0.6] for τ = 99.8%
+and [0.6, 0.8] for τ = 99.0%. VisionZip (Yang et al. 2025a)
+uses 30 contextual tokens. Qwen2.5-VL follows the same
+matched-budgetprotocolwithFastV.Latencymeasurements
+use one NVIDIA RTX A6000 with PyTorch 2.1.2, CUDA
+12.1, and driver 550.67.
+Randomized SVD Algorithm
+Despite the adaptive benefits of spectral analysis, perform-
+ing a full SVD on the visual feature matrix ZV ∈ Rnv ×dv
+introduces significant computational overhead. Specifically,
+exactSVDrequires O(nv dv min(nv , dv ))operations,which
+mayoffsetthelatencygainsachievedthroughtokenpruning.
+Tomitigatethis,rSVD(Halko,Martinsson,andTropp2011;
+Mahoney2011)firstprojects ZV ontoasmallerrandomsub-
+spacetoidentifyitsmostsignificantrange,andthenperforms
+decomposition on this compressed representation. By using
+a target dimension t, the dominant singular spectrum can be
+approximated with complexity O(nv dv t + t2dv ).
+Algorithm2:EfficientEnergy-basedRankSelectionviaRan-
+domized SVD
+Input: ZV , energy ratio τ, oversampling p, power iter Q,
+range [kmin, kmax]
+Output: k∗
+1: Etotal ← ∥ZV ∥2 F
+2: ksub ← min(kmax + p, dv )
+3: Ω ← randn(dv , ksub)
+4: Y ← ZV Ω
+5: for q = 1 to Q do
+6: Y ← ZV (ZV ⊤Y )
+7: Y,_ ← QR(Y )
+8: end for
+9: B ← Y ⊤ZV
+10: ˜σ ← SingularValues(B)
+11: k∗ ← min{k |
+∑k
+i=1 ˜σ2 i
+Etotal ≥ τ }
+12: return k∗
+Additional Results
+We present the additional results here.
+
+### PAGE 11
+(a)Qwen 96 (b)13b (c)next bc99.8
+(a)
+(b)
+(c)
+Figure 7: Matched budget results on (a)Qwen2.5-VL-3B, τ=96%, (b)LLaVA-1.5-13B, τ=99.8%, and (c)LLaVA-NEXT-8B,
+τ=99.8%.
+vz Pd fastv 99.8
+(a)
+ (b)
+ (c)
+Figure 8: Matched budget results on LLaVA-1.5-7B with (a) VisionZip, (b) PDrop, and (c) FastV, all using τ = 99.8%.

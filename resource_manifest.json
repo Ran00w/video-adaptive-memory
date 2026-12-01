@@ -1,0 +1,776 @@
+{
+  "schema_version": "1.0",
+  "project": {
+    "slug": "video-adaptive-infer",
+    "title": "视觉 token 压缩四方法 + VidCom²/VISTA 的公平复现（EgoBlind · Qwen3-VL-4B）",
+    "summary": "在同一骨干/同一输入/同一 judge 下比较 TwoStage(PruMerge)、Scissor、E-AdaPrune、ContentAware 四个动态方法与 VidCom²、VISTA 两个静态基线，主指标为 Micro 保留率与 EgoBlind GPT-score，含 TTFT/E2E 计时。",
+    "created_at": "2026-12-01",
+    "updated_at": "2026-12-01",
+    "version": 9,
+    "acceptance": [
+      "六个方法在 Qwen3-VL-4B 上完成 R50/R25 两档，每个组合都有 work/runs/<run_id>/per_sample.jsonl",
+      "每档 R_micro 校准误差 ≤ 0.005（相对目标值），测试集只跑一次",
+      "主表含 EgoBlind score（Overall/Navigation）、TTFT、E2E、budget_ms",
+      "方法间精度差异需大于本地 judge 噪声底，否则标为不显著",
+      "报告显式声明本地 judge 与官方 GPT-4o-mini 的不可比性"
+    ],
+    "deadline": "UNKNOWN（未约定）",
+    "owner": "GPU 端 AI（执行与决策）",
+    "prepared_by": "CPU 侧资源统筹（支持）",
+    "constraints": [
+      "只做 EgoBlind 一个基准（用户 2026-12-01）",
+      "judge = 本地 Qwen/Qwen3.6-35B-A3B（用户 2026-12-01）",
+      "输入协议 1fps / <=64 帧 / <=256 token per frame（用户 2026-12-01）",
+      "GPU 端共享同一套存储、挂载前缀不同、可联网（用户 2026-12-01）"
+    ],
+    "verbatim": "现在我要复现/data/workspace/video-paper里面的4篇文章。并且公平比较对比。具体的实验方法参考/data/workspace/video-paper/ 实验方法。我需要你备好模型、训练数据、开源代码等等。静态方法的话包括VidCom^2,vista"
+  },
+  "layout": {
+    "project_root": "/apdcephfs/ryyanli/video-adaptive-infer",
+    "shared_roots": {
+      "shared_root": "/apdcephfs/ryyanli",
+      "shared_models": "/apdcephfs/ryyanli/models",
+      "shared_data": "/apdcephfs/ryyanli/data",
+      "shared_cache": "/apdcephfs/ryyanli/cache"
+    },
+    "notes": "文档只写 $变量；绝对路径仅出现在 env.sh 与本文件。GPU 端挂载点不同则只改 env.sh。"
+  },
+  "code": {
+    "path": ".",
+    "remote": "https://github.com/Ran00w/video-adaptive-memory.git",
+    "branch": "main",
+    "base_commit": "d8bbcf138e588bcd1b52605af157be90789169fb",
+    "work_branch_prefix": "gpu/video-adaptive-infer-",
+    "note": "尚无远端；见 SYNC.md『未解决项』。代码目录 = 项目根，third_party/ 为只读参考实现。"
+  },
+  "budget": {
+    "planned_bytes": 118000000000,
+    "free_bytes_at_prep": 1400000000000,
+    "safety_margin_gb": 50
+  },
+  "resources": [
+    {
+      "id": "qwen3vl-4b",
+      "kind": "hf_model",
+      "group": "骨干模型",
+      "role": "全部方法共用的统一骨干与 processor",
+      "required": true,
+      "source": {
+        "repo": "Qwen/Qwen3-VL-4B-Instruct",
+        "revision": "ebb281ec70b05090aa6165b016eac8ec08e71b17",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 1505
+          },
+          {
+            "path": "generation_config.json",
+            "size": 269
+          },
+          {
+            "path": "chat_template.json",
+            "size": 5502
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 390
+          },
+          {
+            "path": "video_preprocessor_config.json",
+            "size": 385
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 7032403
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 10868
+          },
+          {
+            "path": "vocab.json",
+            "size": 2776833
+          },
+          {
+            "path": "merges.txt",
+            "size": 1671839
+          },
+          {
+            "path": "model.safetensors.index.json",
+            "size": 64742
+          },
+          {
+            "path": "model-00001-of-00002.safetensors",
+            "size": 4967229296,
+            "sha256": "30a01a0556622645a3cce87b655bbbbbc1f170c196099f1b666c93202c3339a9"
+          },
+          {
+            "path": "model-00002-of-00002.safetensors",
+            "size": 3908490048,
+            "sha256": "046296a2a387efb43b0c997d5833c789604d168834f6e0d3064bf7bb13d002a6"
+          },
+          {
+            "path": "README.md",
+            "size": 7133
+          }
+        ]
+      },
+      "size_bytes": 8887296324,
+      "license": "Apache-2.0",
+      "access": "public",
+      "dest": {
+        "root": "shared_models",
+        "path": "Qwen__Qwen3-VL-4B-Instruct"
+      },
+      "verify": {
+        "level": "L3",
+        "command": "python3 scripts/verify.py --deep --only qwen3vl-4b"
+      },
+      "status": {
+        "state": "present"
+      }
+    },
+    {
+      "id": "vista-blip2",
+      "kind": "hf_model",
+      "group": "模型权重（方法自带）",
+      "role": "VISTA 的查询引导 BLIP-2 打分器（论文官方微调权重）",
+      "required": true,
+      "source": {
+        "repo": "zy125885/Vista-LLM-BLIP2",
+        "revision": "b82e5b270c96a3e77aa38bfd04a7dbf20892f693",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 1882
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 707
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 1272
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 125
+          },
+          {
+            "path": "vocab.txt",
+            "size": 231508
+          },
+          {
+            "path": "README.md",
+            "size": 3563
+          },
+          {
+            "path": "pytorch_model.bin",
+            "size": 4688412091,
+            "sha256": "da2892cd91a7e08714372a74271b1294b92757983d430564928cbb6134dea11f"
+          }
+        ]
+      },
+      "size_bytes": 4688651148,
+      "license": "见仓库 LICENSE",
+      "access": "public",
+      "dest": {
+        "root": "shared_models",
+        "path": "zy125885__Vista-LLM-BLIP2"
+      },
+      "verify": {
+        "level": "L3",
+        "command": "python3 scripts/verify.py --deep --only vista-blip2"
+      },
+      "status": {
+        "state": "present"
+      }
+    },
+    {
+      "id": "repo-prumerge",
+      "kind": "git_repo",
+      "group": "方法与基线代码",
+      "role": "TwoStage（LLaVA-PruMerge）参考实现",
+      "required": true,
+      "source": {
+        "url": "https://github.com/42Shawn/LLaVA-PruMerge",
+        "revision": "8989c4304db1f8aa22627ae3191a4b61d0f0cd51",
+        "branch": "main"
+      },
+      "size_bytes": 20700000,
+      "license": "见仓库 LICENSE",
+      "access": "public",
+      "dest": {
+        "root": "project_root",
+        "path": "third_party/LLaVA-PruMerge"
+      },
+      "verify": {
+        "level": "L2",
+        "command": "python3 scripts/verify.py --only repo-prumerge"
+      },
+      "status": {
+        "state": "present"
+      }
+    },
+    {
+      "id": "repo-scissor",
+      "kind": "git_repo",
+      "group": "方法与基线代码",
+      "role": "Scissor（SCC 时空压缩）参考实现",
+      "required": false,
+      "source": {
+        "url": "https://github.com/HumanMLLM/LLaVA-Scissor",
+        "revision": "b63354c81e55c82e5d48ced3c993454183b79425",
+        "branch": "main"
+      },
+      "size_bytes": 3500000,
+      "license": "见仓库 LICENSE",
+      "access": "public",
+      "dest": {
+        "root": "project_root",
+        "path": "third_party/LLaVA-Scissor"
+      },
+      "verify": {
+        "level": "L2",
+        "command": "python3 scripts/verify.py --only repo-scissor"
+      },
+      "status": {
+        "state": "present"
+      }
+    },
+    {
+      "id": "repo-vidcom2-main",
+      "kind": "git_repo",
+      "group": "方法与基线代码",
+      "role": "VidCom² 主干（LLaVA 系列实现，作算法参考）",
+      "required": true,
+      "source": {
+        "url": "https://github.com/xuyang-liu16/VidCom2",
+        "revision": "0e0159a0aca019de8386de7fb5b024a04c6da11c",
+        "branch": "main"
+      },
+      "size_bytes": 11000000,
+      "license": "见仓库 LICENSE",
+      "access": "public",
+      "dest": {
+        "root": "project_root",
+        "path": "third_party/VidCom2"
+      },
+      "verify": {
+        "level": "L2",
+        "command": "python3 scripts/verify.py --only repo-vidcom2-main"
+      },
+      "status": {
+        "state": "present"
+      }
+    },
+    {
+      "id": "repo-vidcom2-qwen",
+      "kind": "git_repo",
+      "group": "方法与基线代码",
+      "role": "VidCom² 的 Qwen 分支（含 token_compressor/vidcom2/models/qwen3_vl.py，Qwen3-VL 唯一可用实现）",
+      "required": true,
+      "source": {
+        "url": "https://github.com/xuyang-liu16/VidCom2",
+        "revision": "a85d485cc2205e92705b32e618b3bc7a492836f9",
+        "branch": "qwen"
+      },
+      "size_bytes": 7300000,
+      "license": "见仓库 LICENSE",
+      "access": "public",
+      "dest": {
+        "root": "project_root",
+        "path": "third_party/VidCom2-qwen"
+      },
+      "verify": {
+        "level": "L2",
+        "command": "python3 scripts/verify.py --only repo-vidcom2-qwen"
+      },
+      "status": {
+        "state": "present"
+      }
+    },
+    {
+      "id": "repo-vista",
+      "kind": "git_repo",
+      "group": "方法与基线代码",
+      "role": "VISTA（Vista-LLM）参考实现，含 BLIP2/LLava/Qwen 三套推理脚本",
+      "required": true,
+      "source": {
+        "url": "https://github.com/lizhenyu-123/Vista-LLM",
+        "revision": "ec4e4a1e48d7468f243823a6f57c690806e10db9",
+        "branch": "main"
+      },
+      "size_bytes": 56900000,
+      "license": "MIT",
+      "access": "public",
+      "dest": {
+        "root": "project_root",
+        "path": "third_party/Vista-LLM"
+      },
+      "verify": {
+        "level": "L2",
+        "command": "python3 scripts/verify.py --only repo-vista"
+      },
+      "status": {
+        "state": "present"
+      }
+    },
+    {
+      "id": "repo-egoblind",
+      "kind": "git_repo",
+      "group": "方法与基线代码",
+      "role": "EgoBlind 官方仓库：eval.py、官方 blind prompt（finetune/convert.py）、数据说明",
+      "required": true,
+      "source": {
+        "url": "https://github.com/doc-doc/EgoBlind",
+        "revision": "14f8c828c7d0649eff7f2e51678f46ceebd44cab",
+        "branch": "main"
+      },
+      "size_bytes": 3000000,
+      "license": "见仓库 LICENSE",
+      "access": "public",
+      "dest": {
+        "root": "project_root",
+        "path": "third_party/EgoBlind"
+      },
+      "verify": {
+        "level": "L2",
+        "command": "python3 scripts/verify.py --only repo-egoblind"
+      },
+      "status": {
+        "state": "present"
+      }
+    },
+    {
+      "id": "egoblind-annotations",
+      "kind": "local_asset",
+      "group": "数据",
+      "role": "QA、划分与官方 judge 脚本",
+      "required": true,
+      "anchor": "HF DogNeverSleep/EgoBlind + 官方仓库 eval.py",
+      "size_bytes": 1438711,
+      "license": "研究用途",
+      "access": "public",
+      "dest": {
+        "root": "shared_data",
+        "path": "EgoBlind/annotations"
+      },
+      "verify": {
+        "level": "L3",
+        "sha256": {
+          "eval.py": "1604476ae53434aa3ce41bc98ec8a66961d0840e16aaf5c488dcae3a40b4ffc8",
+          "test.csv": "356f0dff23f13bc17814c53ee7cceb3a3dced798c5678c00a70ee2ac414e5bf6",
+          "train.csv": "ccfb088df3a85bd26a6e20aeeb2195e0898a0c90f5659e5a1c8366c5e6390d98",
+          "test_half_release.csv": "fcdd0dc842c742706863f3f9f36c9683c0a5d539d6b871149a1308173249880d",
+          "test_half_hold.csv": "c2d4ff7d325387fc45f17da30cc9f277a9b0849972abab3b0b6b0ec9a9eaa751",
+          "example_pred.jsonl": "5bfd5701bd4d5bd065255705245b6365f0acd5039fbaf805051a774ec91cb079"
+        },
+        "command": "python3 scripts/verify.py --only egoblind-annotations"
+      },
+      "status": {
+        "state": "present"
+      }
+    },
+    {
+      "id": "egoblind-train-videos",
+      "kind": "local_asset",
+      "group": "数据",
+      "role": "开发集视频（673 被引用 + 250 备用），用于预算参数校准",
+      "required": true,
+      "anchor": "HF DogNeverSleep/EgoBlind Video/video_part_aa..ac（3 段分卷拼接后解包）",
+      "size_bytes": 53402883267,
+      "license": "研究用途",
+      "access": "public",
+      "dest": {
+        "root": "shared_data",
+        "path": "EgoBlind/videos"
+      },
+      "verify": {
+        "level": "L3",
+        "count_glob": "*.mp4",
+        "count": 923,
+        "expect_bytes": 53402883267,
+        "command": "python3 scripts/verify.py --only egoblind-train-videos"
+      },
+      "status": {
+        "state": "present"
+      }
+    },
+    {
+      "id": "egoblind-test-videos",
+      "kind": "gdrive_files",
+      "group": "数据",
+      "role": "测试集视频（656 个，覆盖 00923-01578）",
+      "required": true,
+      "source": {
+        "folder_id": "1gLcqwKrJcZ7tTbaBI8aWEhPImRdDsGQx",
+        "files": [
+          {
+            "id": "1OFLheaxq_OgBfgAioqIHaIJLN42o7VRT",
+            "name": "split_0.zip",
+            "size": 2480028754
+          },
+          {
+            "id": "1fxISJQqhGjgpCF9Adh1n_pnimUu3CNE9",
+            "name": "split_1.zip",
+            "size": 3040446662
+          },
+          {
+            "id": "199Qy_uSkVpJtyctoSRhNYmU10VUUnbzU",
+            "name": "split_2.zip",
+            "size": 2639253934
+          },
+          {
+            "id": "1SGf1aiHHir7m_Xk8_a3crlAINNEaE_Zu",
+            "name": "split_3.zip",
+            "size": 1825157897
+          },
+          {
+            "id": "1ptv_GhC-Pgo_hcC5nxxj3YCNqmaCVD88",
+            "name": "split_4.zip",
+            "size": 2692292899
+          },
+          {
+            "id": "1SpTtG3V0Q4EfJQ4v6czyE7j7ijo3Rxol",
+            "name": "split_5.zip",
+            "size": 2964867440
+          },
+          {
+            "id": "1qU95zRO2LqczgB-UReJGiilOJiOB67-q",
+            "name": "split_6.zip",
+            "size": 4372095778
+          },
+          {
+            "id": "19C4MuNtW9_MOWD3x55d8hDLQIQcyljPG",
+            "name": "split_8.zip",
+            "size": 3761000000
+          },
+          {
+            "id": "1LxZdUMYPjgY_0lWHO5WbyLqsga-lCrA_",
+            "name": "split_9.zip",
+            "size": 7001000000
+          }
+        ]
+      },
+      "size_bytes": 34610000000,
+      "license": "研究用途",
+      "access": "public（Google Drive，有配额限制）",
+      "dest": {
+        "root": "shared_data",
+        "path": "EgoBlind/test_raw/Videos"
+      },
+      "verify": {
+        "level": "L3",
+        "expect_mp4": 656,
+        "command": "python3 scripts/verify.py --only egoblind-test-videos",
+        "ingested_mp4_elsewhere": 65
+      },
+      "status": {
+        "state": "verified",
+        "note": "split_0-6 与 split_8/9 为 zip（591 个 mp4）；split_7 由用户提供已解包的 mp4，直接 ingest（65 个）→ 656/656"
+      }
+    },
+    {
+      "id": "egoblind-test-videos-extracted",
+      "kind": "local_asset",
+      "group": "数据",
+      "role": "测试集视频解包后的扁平目录（<video_id>.mp4），GPU 端直接读这里",
+      "required": true,
+      "anchor": "由 egoblind-test-videos 的 split_*.zip 解包（只取 basename，过滤 __MACOSX）",
+      "size_bytes": 20030805322,
+      "license": "研究用途",
+      "access": "public",
+      "dest": {
+        "root": "shared_data",
+        "path": "EgoBlind/test_videos"
+      },
+      "verify": {
+        "level": "L1",
+        "count_glob": "*.mp4",
+        "count": 656,
+        "command": "python3 scripts/verify.py --only egoblind-test-videos-extracted"
+      },
+      "status": {
+        "state": "verified",
+        "note": "656/656（对应 test.csv 2565 QA）"
+      }
+    },
+    {
+      "id": "judge-qwen36-35b",
+      "kind": "hf_model",
+      "group": "评测",
+      "role": "本地 judge（用户 2026-12-01 指定替换 Llama-3.1-8B）",
+      "required": true,
+      "source": {
+        "repo": "Qwen/Qwen3.6-35B-A3B",
+        "revision": "345d467b117d1fd5eda9b879a5988de9ae5f47a7",
+        "files": [
+          {
+            "path": "LICENSE",
+            "size": 11343
+          },
+          {
+            "path": "README.md",
+            "size": 64550
+          },
+          {
+            "path": "chat_template.jinja",
+            "size": 7816
+          },
+          {
+            "path": "config.json",
+            "size": 3686
+          },
+          {
+            "path": "configuration.json",
+            "size": 58
+          },
+          {
+            "path": "generation_config.json",
+            "size": 202
+          },
+          {
+            "path": "merges.txt",
+            "size": 3353259
+          },
+          {
+            "path": "model-00001-of-00026.safetensors",
+            "size": 3996199712,
+            "sha256": "adee7bcb930aed22e0677e58d4873b48dadb1ed8001cb5c6a0487286eadb3478"
+          },
+          {
+            "path": "model-00002-of-00026.safetensors",
+            "size": 1284907696,
+            "sha256": "88f2dfd2b9e73e4b70be533dbf61bcfa3c9a0003758900fcbc9d9b96f5751d4b"
+          },
+          {
+            "path": "model-00003-of-00026.safetensors",
+            "size": 3357898360,
+            "sha256": "8f7d72178d3f4431864978e5bcfa4c6cb1c204bc00590644d90bb19d6d522eeb"
+          },
+          {
+            "path": "model-00004-of-00026.safetensors",
+            "size": 3370808712,
+            "sha256": "12d7db38689ba3c8af74b23ef8523eca41e0cd95db870583d0663a3ee8a6bd60"
+          },
+          {
+            "path": "model-00005-of-00026.safetensors",
+            "size": 3357898360,
+            "sha256": "a836047305d0f7a7b50f0815d09d5c03ec03d59ec2c763fcdc4bf7e9936bf902"
+          },
+          {
+            "path": "model-00006-of-00026.safetensors",
+            "size": 3959424904,
+            "sha256": "c9080d718e9c5f9e337443225aa417d4c24d00ae7995d76ee3f1cc296b557d15"
+          },
+          {
+            "path": "model-00007-of-00026.safetensors",
+            "size": 1096788232,
+            "sha256": "e8c05e23131b1dd45a455ec38cfac7db14667358268623c3938d00cf3e959a68"
+          },
+          {
+            "path": "model-00008-of-00026.safetensors",
+            "size": 3946842008,
+            "sha256": "4b6a6d495053089f4a80e7cbc82e848fba44e2c0c60122233d8fdff79fa7b296"
+          },
+          {
+            "path": "model-00009-of-00026.safetensors",
+            "size": 1096460848,
+            "sha256": "a31a954bb72d1c714e751bf0aabf2ff533f5a509693ebf7dd22ad6e90be46f67"
+          },
+          {
+            "path": "model-00010-of-00026.safetensors",
+            "size": 3946841992,
+            "sha256": "246560e66570fe746653b8443e245dc334c9b8b831ea43d2d9f1b7d98623994e"
+          },
+          {
+            "path": "model-00011-of-00026.safetensors",
+            "size": 1096460752,
+            "sha256": "7180392817fe3ecb3a27a1da43b7ff22c1a94806bac49975f9f122c3126df675"
+          },
+          {
+            "path": "model-00012-of-00026.safetensors",
+            "size": 3409971080,
+            "sha256": "043fb525f6625c2f2acb75e65a9959ee3fa7b6e3fdd2034b5cfe1859b01d3cfb"
+          },
+          {
+            "path": "model-00013-of-00026.safetensors",
+            "size": 1633331664,
+            "sha256": "33a20fb20a21379bf43c84a43105f9c0cc35bd50d740b1c302dcbe4b700f5425"
+          },
+          {
+            "path": "model-00014-of-00026.safetensors",
+            "size": 3422553872,
+            "sha256": "be823e33c5cb6120ad3769d081f34a2449dc2358041fca7c29d636c1ba19130d"
+          },
+          {
+            "path": "model-00015-of-00026.safetensors",
+            "size": 1633659224,
+            "sha256": "a89d547c6f9d0b535ee5ea2f2478f163089539f3f0dd330cb23d278a19d76123"
+          },
+          {
+            "path": "model-00016-of-00026.safetensors",
+            "size": 3946842136,
+            "sha256": "69fc3ae0316482288afdcdd0b9eb7d626703ae26f7567e89aa3fc8d1ffd4ff5b"
+          },
+          {
+            "path": "model-00017-of-00026.safetensors",
+            "size": 1096460608,
+            "sha256": "e356e3943cf3852b76bb8992e674f3256013e27d54b78e8250514151cdc29637"
+          },
+          {
+            "path": "model-00018-of-00026.safetensors",
+            "size": 3946841992,
+            "sha256": "9e5e63fd1cc7d6848330c1fa363dfcb661bbc2ac87e672d0e28b71c9cb7f3c7f"
+          },
+          {
+            "path": "model-00019-of-00026.safetensors",
+            "size": 1096460808,
+            "sha256": "708644ad34f1de727bf484f396944d8ec628645d52c183e9a992e65671685e21"
+          },
+          {
+            "path": "model-00020-of-00026.safetensors",
+            "size": 3409971072,
+            "sha256": "ca083a1d1aa64f8e8a785998f543a43374f13436dc85d396eee4e72c7a84e1ae"
+          },
+          {
+            "path": "model-00021-of-00026.safetensors",
+            "size": 1633331744,
+            "sha256": "ada4ae48f3d48fe01b4c53f2f82bce25e798a9631fd33959c881156fef2ccbce"
+          },
+          {
+            "path": "model-00022-of-00026.safetensors",
+            "size": 3370808752,
+            "sha256": "def207fb42d7db31efb512755557763c23233c6e4d4c433027cb5102a7bce2f7"
+          },
+          {
+            "path": "model-00023-of-00026.safetensors",
+            "size": 3357898392,
+            "sha256": "864d52ca7768a36f514069222e8de8626264ae124097ba8fcce5b5da2c6e2ed7"
+          },
+          {
+            "path": "model-00024-of-00026.safetensors",
+            "size": 3370808752,
+            "sha256": "391acd27420cdce5935ff18152423c70620d19dac3c39a5ef1a81d369f82d737"
+          },
+          {
+            "path": "model-00025-of-00026.safetensors",
+            "size": 3832888256,
+            "sha256": "778e7f76602f05042b69ba7f3ec91f1fdffef390540b16074041c258fb81d154"
+          },
+          {
+            "path": "model-00026-of-00026.safetensors",
+            "size": 2231416848,
+            "sha256": "1a97404220077ed3d4182e10385b152004cab608377f50cec9f54a6b8d28b613"
+          },
+          {
+            "path": "model.safetensors.index.json",
+            "size": 98383
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 390
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 12807982,
+            "sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 9983
+          },
+          {
+            "path": "video_preprocessor_config.json",
+            "size": 385
+          },
+          {
+            "path": "vocab.json",
+            "size": 6722759
+          }
+        ]
+      },
+      "size_bytes": 71926857572,
+      "license": "见仓库 LICENSE",
+      "access": "public",
+      "dest": {
+        "root": "shared_models",
+        "path": "Qwen__Qwen3.6-35B-A3B"
+      },
+      "verify": {
+        "level": "L3",
+        "command": "python3 scripts/verify.py --deep --only judge-qwen36-35b"
+      },
+      "status": {
+        "state": "verified",
+        "note": "39/39 文件，大小与索引一致，26 个 safetensors header 可解析、index 1045 个张量齐全"
+      }
+    }
+  ],
+  "environment": {
+    "image": "",
+    "image_note": "UNKNOWN：用户自建通用镜像，需用户提供完整地址与 tag；不新建镜像",
+    "gpu_model": "UNKNOWN",
+    "gpu_count": 1,
+    "driver_min": ">=535（bf16 需 Ampere 及以上）",
+    "python": "3.11",
+    "cuda": "12.1",
+    "torch": "2.4",
+    "probe_packages": [
+      "transformers",
+      "accelerate",
+      "flash_attn",
+      "pillow",
+      "numpy",
+      "opencv-python-headless"
+    ],
+    "must_not_change": [
+      "torch",
+      "torchvision",
+      "cuda",
+      "driver"
+    ],
+    "policy": "底层跟随镜像，不升级不降级；缺小库可装并记账；底层不兼容则停止并报告，不做 ABI 折腾",
+    "fingerprint": ""
+  },
+  "open_questions": [
+    {
+      "q": "GPU 实例镜像地址与 tag",
+      "impact": "environment.image 只能填 UNKNOWN，check_env 无法核对",
+      "owner": "用户"
+    },
+    {
+      "q": "远端的写权限（push 需要凭据）",
+      "impact": "本地可提交，无法推送",
+      "owner": "用户"
+    }
+  ],
+  "evidence": {
+    "verify_report": "logs/verify_report.md",
+    "fetch_logs": "logs/fetch/",
+    "raw": "docs/evidence/"
+  },
+  "changelog": [
+    {
+      "date": "2026-12-01",
+      "change": "初始版本：4 动态方法 + VidCom²/VISTA，EgoBlind，本地 judge"
+    },
+    {
+      "date": "2026-12-01",
+      "change": "judge 换 Qwen/Qwen3.6-35B-A3B（345d467b）；split_7 并入（525/656）"
+    },
+    {
+      "date": "2026-12-01",
+      "change": "按新版 skill 重构：BRIEF/COORDINATION/env.check_env/manifest.environment"
+    },
+    {
+      "date": "2026-12-01",
+      "change": "测试集补齐 656/656（split_8/9 由用户提供）；judge 权重落地并校验"
+    },
+    {
+      "date": "2026-12-01",
+      "change": "code.remote 设为 https://github.com/Ran00w/video-adaptive-memory.git"
+    }
+  ]
+}
