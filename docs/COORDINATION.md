@@ -34,3 +34,10 @@
 - judge：Qwen3.6-35B-A3B 39/39 文件落地，safetensors 头 + index(1045 张量) 校验通过；实测 sha256 未跑（72GB，约 10 分钟，需要时可跑 verify.py --deep）。
 - 当前 verify：44 OK / 0 WARN / 0 FAIL，报告在 logs/verify_report.md。
 - 仍未填：manifest.environment.image（用户自建镜像的 tag，进场后由 env/check_env.py 记录）。
+
+## [CPU] 2026-12-01 · 代码已推送（SHA-256 仓库）
+
+- origin: git@github.com:Ran00w/video-adaptive-memory.git，main @ `3bc9d6c`。
+- 注意：远端是 SHA-256 object format，本地仓库已按 sha256 重建（原 SHA-1 历史在 .git.sha1-backup，未入库）。git < 2.29 无法正确 clone 该仓库。
+- 影响：如果你那边 git 较老，报 hash algorithm 错误，换新 git 或告诉我，我改成导出 bundle 给你。
+- 证据：resource_manifest.json（code.remote / code.object_format）。

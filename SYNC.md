@@ -13,7 +13,9 @@
 
 ## 代码
 
-- 项目根即 git 仓库；third_party/ 是六个独立仓库，已 pin commit，被 .gitignore 排除。
+- 项目根即 git 仓库，origin = git@github.com:Ran00w/video-adaptive-memory.git。
+- **该仓库是 SHA-256 object format**（不是默认 SHA-1）：clone 需要 git ≥ 2.29，`git rev-parse --show-object-format` 应返回 sha256。老版本 git 会报 "the receiving end does not support this repository's hash algorithm"。
+- third_party/ 是六个独立仓库，已 pin commit，被 .gitignore 排除。
 - 建议在 gpu/video-adaptive-infer-<日期> 分支工作；合并到 main 由你判断。force push 的代价是别人 clone 到的历史会变。
 - 单文件 >100MB 不进仓库：clone 变慢、CI 变卡。确需版本化用 git-lfs。
 - 产物（work/）不进 git，通过共享存储直接可见。

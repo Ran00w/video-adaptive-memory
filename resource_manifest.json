@@ -6,7 +6,7 @@
     "summary": "在同一骨干/同一输入/同一 judge 下比较 TwoStage(PruMerge)、Scissor、E-AdaPrune、ContentAware 四个动态方法与 VidCom²、VISTA 两个静态基线，主指标为 Micro 保留率与 EgoBlind GPT-score，含 TTFT/E2E 计时。",
     "created_at": "2026-12-01",
     "updated_at": "2026-12-01",
-    "version": 9,
+    "version": 10,
     "acceptance": [
       "六个方法在 Qwen3-VL-4B 上完成 R50/R25 两档，每个组合都有 work/runs/<run_id>/per_sample.jsonl",
       "每档 R_micro 校准误差 ≤ 0.005（相对目标值），测试集只跑一次",
@@ -37,11 +37,12 @@
   },
   "code": {
     "path": ".",
-    "remote": "https://github.com/Ran00w/video-adaptive-memory.git",
+    "remote": "git@github.com:Ran00w/video-adaptive-memory.git",
     "branch": "main",
-    "base_commit": "d8bbcf138e588bcd1b52605af157be90789169fb",
+    "base_commit": "3bc9d6c",
     "work_branch_prefix": "gpu/video-adaptive-infer-",
-    "note": "尚无远端；见 SYNC.md『未解决项』。代码目录 = 项目根，third_party/ 为只读参考实现。"
+    "note": "远端仓库是 SHA-256 object format；本地已按 sha256 重新初始化（原 SHA-1 历史在 .git.sha1-backup，未入库）。GPU 端 git 需 >=2.29，clone 后 git rev-parse --show-object-format 应为 sha256。",
+    "object_format": "sha256"
   },
   "budget": {
     "planned_bytes": 118000000000,
@@ -739,11 +740,6 @@
       "q": "GPU 实例镜像地址与 tag",
       "impact": "environment.image 只能填 UNKNOWN，check_env 无法核对",
       "owner": "用户"
-    },
-    {
-      "q": "远端的写权限（push 需要凭据）",
-      "impact": "本地可提交，无法推送",
-      "owner": "用户"
     }
   ],
   "evidence": {
@@ -771,6 +767,10 @@
     {
       "date": "2026-12-01",
       "change": "code.remote 设为 https://github.com/Ran00w/video-adaptive-memory.git"
+    },
+    {
+      "date": "2026-12-01",
+      "change": "代码已推送到 video-adaptive-memory（SHA-256 仓库，本地重新初始化）"
     }
   ]
 }

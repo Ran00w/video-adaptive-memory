@@ -11,3 +11,6 @@ __pycache__/
 *.safetensors
 *.bin
 *.zip
+
+# 本地历史备份（SHA-1 旧仓库）
+/.git.sha1-backup/

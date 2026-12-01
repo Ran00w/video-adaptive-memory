@@ -1,7 +1,7 @@
 # RESOURCES — 资源清单（由 scripts/render_manifest.py 生成，勿手改）
 
 项目：视觉 token 压缩四方法 + VidCom²/VISTA 的公平复现（EgoBlind · Qwen3-VL-4B）  
-版本：v9，更新于 2026-12-01  
+版本：v10，更新于 2026-12-01  
 资源数：13，合计约 180.4GB  
 唯一事实源：`resource_manifest.json`；校验证据：`logs/verify_report.md`
 
@@ -59,7 +59,6 @@
 | 问题 | 影响 | 谁能答 |
 |---|---|---|
 | GPU 实例镜像地址与 tag | environment.image 只能填 UNKNOWN，check_env 无法核对 | 用户 |
-| 远端的写权限（push 需要凭据） | 本地可提交，无法推送 | 用户 |
 
 ## 自检命令
 
