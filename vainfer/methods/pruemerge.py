@@ -78,7 +78,9 @@ class PruMerge(Method):
     def param_bounds(self):
         if self.policy is not None:
             return self.policy.param_bounds()
-        return (0.05, 6.0) if self.adaptive else (0.01, 1.0)
+        # native IQR count keeps only ~2% of these features, so the calibrated
+        # scale has to reach ~30-40x to match R50/R75
+        return (0.05, 200.0) if self.adaptive else (0.01, 1.0)
 
     def describe(self) -> Dict:
         d = {"method": self.name, "adaptive": self.adaptive, "ratio": self.ratio,
