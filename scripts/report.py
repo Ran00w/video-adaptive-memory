@@ -14,6 +14,14 @@ import statistics as st
 from collections import defaultdict
 from pathlib import Path
 
+# protocol split (BRIEF: 4 dynamic papers + VidCom²/VISTA as static baselines)
+CATEGORY = {
+    "pruemerge": "动态", "scissor": "动态", "eadaprune": "动态", "twostage": "动态",
+    "vidcom2": "静态", "vista": "静态", "dense": "天花板",
+    "pruemerge_fixed": "消融", "vista_dyn": "消融",
+}
+CAT_ORDER = {"天花板": 0, "动态": 1, "静态": 2, "消融": 3}
+
 TYPE_NORM = {
     "navigation": "Navigation",
     "local navigation and positioning": "Navigation",
@@ -94,6 +102,7 @@ def main() -> int:
         nav_score = st.mean(j["score"] for _, j in nav) if nav else None
         rows.append({
             "run": Path(run["dir"]).name, "method": run["meta"].get("method", "?"),
+            "category": CATEGORY.get(run["meta"].get("method", ""), "?"),
             "budget": run["meta"].get("budget", "?"), "param": run["meta"].get("param"),
             "n": len(recs), "n_judged": len(scored),
             "R_micro": k / n if n else None, "R_macro": r_macro,
@@ -108,14 +117,15 @@ def main() -> int:
         return "-" if x is None else f"{x:.{nd}f}"
 
     order = {"dense": 0, "R50": 0, "R25": 1, "R75": -1, "R10": 2}
-    rows.sort(key=lambda r: (r["method"], order.get(r["budget"], 3)))
+    rows.sort(key=lambda r: (CAT_ORDER.get(r["category"], 9), r["method"],
+                             order.get(r["budget"], 3)))
 
     with open(out / "main_table.md", "w") as f_:
         f_.write("# 主表 · EgoBlind（本地 judge Qwen3.6-35B-A3B）\n\n")
-        f_.write("| 方法 | 档 | R_micro | R_macro | Accuracy | Score | Navigation | TTFT(s) | E2E(s) | budget_ms | n |\n")
-        f_.write("|---|---|---|---|---|---|---|---|---|---|---|\n")
+        f_.write("| 类别 | 方法 | 档 | R_micro | R_macro | Accuracy | Score | Navigation | TTFT(s) | E2E(s) | budget_ms | n |\n")
+        f_.write("|---|---|---|---|---|---|---|---|---|---|---|---|\n")
         for r in rows:
-            f_.write(f"| {r['method']} | {r['budget']} | {f(r['R_micro'])} | {f(r['R_macro'])} | "
+            f_.write(f"| {r['category']} | {r['method']} | {r['budget']} | {f(r['R_micro'])} | {f(r['R_macro'])} | "
                      f"{f(r['acc'])} | {f(r['score'],2)} | {f(r['nav'],2)} | {f(r['ttft'],3)} | "
                      f"{f(r['e2e'],3)} | {f(r['budget_ms'],1)} | {r['n']}/{r['n_judged']} |\n")
 

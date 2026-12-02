@@ -63,3 +63,17 @@
 - `env.sh`：CUDA_VISIBLE_DEVICES 默认 0 → 0,1,2,3
 - `scripts/verify.py`：manifest 路径按 `$SHARED_ROOT` 重映射
 - 骨干与 judge 权重复制到 /tmp/models 作本地缓存（源仍为 $SHARED_MODELS）
+## 档位修正（2026-12-02 下午）
+
+用户指出静态/动态档位搞反了：BRIEF 要求 4 篇论文为动态方法、VidCom² 与 VISTA 为静态基线（固定 budget），
+而首轮把 PruMerge 跑成固定比例、VISTA 跑成查询引导动态。修正如下：
+
+| 动作 | 内容 |
+|---|---|
+| 代码 | VISTA 增加 `static_budget`（FixedBudget）；PruMerge `adaptive=True` 时用 IQR 计数 × 可校准 scale |
+| 重命名 | 旧的 `pruemerge_R*` → `pruemerge_fixed_R*`，旧的 `vista_R*` → `vista_dyn_R*`（保留为消融）|
+| 重新校准 | pruemerge 动态 scale 28.9/13.4/57.9/5.0（R50/R25/R75/R10），vista 静态 0.499/0.248/0.749/0.098 |
+| 重跑 | 主表 4 配置（pruemerge/vista × R50/R25）+ 曲线 4 配置（R75/R10），各 2565 条，共约 100 min |
+| 判分 | 新增 1839 条，解析失败 0 |
+
+注意：PruMerge 的 IQR 计数在这些特征上只保留 ~2%，命中 R50 需要 scale≈29。
