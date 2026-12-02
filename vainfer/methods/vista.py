@@ -40,12 +40,20 @@ class Vista(Method):
 
     def __init__(self, total_ratio: float = 0.25, tau_seg: float = 0.80,
                  b_min: float = 0.05, rho: float = 0.85, alpha: float = 0.5,
-                 knn: int = 8, query: Optional[torch.Tensor] = None):
+                 knn: int = 8, query: Optional[torch.Tensor] = None,
+                 static_budget: bool = False):
         self.rho = float(rho)
         self.alpha = float(alpha)
         self.knn = int(knn)
         self.query = query
-        self.policy = VistaSegmentBudget(total_ratio, tau_seg=tau_seg, b_min=b_min, query=query)
+        # static_budget=True is the protocol's VISTA baseline: same selector, but the
+        # token budget is a fixed ratio instead of the query-guided segment allocation.
+        self.static_budget = bool(static_budget)
+        if self.static_budget:
+            from ..budget import FixedBudget
+            self.policy = FixedBudget(total_ratio)
+        else:
+            self.policy = VistaSegmentBudget(total_ratio, tau_seg=tau_seg, b_min=b_min, query=query)
         self.total_ratio = float(total_ratio)
         self.tau_seg = float(tau_seg)
         self.b_min = float(b_min)
@@ -69,7 +77,8 @@ class Vista(Method):
 
     def set_query(self, query: Optional[torch.Tensor]) -> "Vista":
         self.query = query
-        self.policy.query = query
+        if hasattr(self.policy, "query"):
+            self.policy.query = query
         return self
 
     # ---- helper: density peak scores --------------------------------------

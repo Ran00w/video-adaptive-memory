@@ -13,11 +13,17 @@ from .twostage import make_twostage
 from .vidcom2 import make_vidcom2_static
 from .vista import Vista
 
-METHODS = ["pruemerge", "scissor", "eadaprune", "twostage", "vidcom2", "vista"]
+# protocol split: 4 dynamic papers (pruemerge/scissor/eadaprune/twostage) + 2 static
+# baselines (vidcom2/vista). The *_fixed / *_dyn entries are the swapped-budget
+# ablations kept from the first pass.
+METHODS = ["pruemerge", "pruemerge_fixed", "scissor", "eadaprune", "twostage",
+           "vidcom2", "vista", "vista_dyn"]
 
 
 def build(name: str, param: float, **opts):
-    if name == "pruemerge":
+    if name == "pruemerge":                    # dynamic: IQR count x calibrated scale
+        return PruMerge(adaptive=True, scale=param, **opts)
+    if name == "pruemerge_fixed":              # ablation: fixed per-frame ratio
         return PruMerge(adaptive=False, ratio=param, **opts)
     if name == "scissor":
         return Scissor(tau=param, **opts)
@@ -27,7 +33,9 @@ def build(name: str, param: float, **opts):
         return make_twostage(kappa=param, **opts)
     if name == "vidcom2":
         return make_vidcom2_static(ratio=param, **opts)
-    if name == "vista":
+    if name == "vista":                        # static baseline: fixed budget
+        return Vista(total_ratio=param, static_budget=True, **opts)
+    if name == "vista_dyn":                    # ablation: query-guided budget
         return Vista(total_ratio=param, **opts)
     raise KeyError(f"unknown method {name!r}; known: {METHODS}")
 

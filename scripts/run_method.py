@@ -114,7 +114,7 @@ def main() -> int:
         for r in todo:
             qid = r["question_id"]
             ctx = None
-            if args.method == "vista":
+            if args.method in ("vista", "vista_dyn"):
                 q_ids = tok(r["question"], return_tensors="pt").input_ids.to(model.device)
                 ctx = {"query_embedding": model.model.get_input_embeddings()(q_ids).mean(1)}
             frames = load_frames(cache, qid)

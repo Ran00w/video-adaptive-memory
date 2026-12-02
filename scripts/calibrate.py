@@ -99,7 +99,8 @@ def main() -> int:
     # Search the knob on a grid in its natural scale. Threshold-like knobs
     # (energy tau, similarity tau) live on 1-param in log space: R is roughly
     # linear in log10(1-tau), so a linear/secant search crawls and under-resolves.
-    SCALE = {"eadaprune": "threshold", "scissor": "threshold", "twostage": "log"}
+    SCALE = {"eadaprune": "threshold", "scissor": "threshold", "twostage": "log",
+             "pruemerge": "log"}
     scale = SCALE.get(args.method, "linear")
 
     def param_grid(n):
