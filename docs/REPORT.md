@@ -11,9 +11,9 @@
    pruemerge 2.85、scissor 2.75（eadaprune 实际只压到 0.538，见偏差）。
    最大的质量差 0.21（相对 7%），是 judge 噪声 SE（0.008）的 26 倍，不是噪声。
 2. **R25 开始分化**：vista 2.78、twostage 2.75、pruemerge 2.82 基本守住，
-   vidcom2 掉到 2.61，scissor 2.67；曲线在 R10 处 vidcom2 崩到 1.94。
-3. **质量-压缩曲线形状差异明显**：vista 最平（R10 仍 2.66），vidcom2 最陡（R10 1.94），
-   twostage 介于两者之间（R10 2.34）。
+   vidcom2 掉到 2.61，scissor 2.67；曲线在 R10 处 vidcom2 崩到 1.84。
+3. **质量-压缩曲线形状差异明显**：vista 最平（R10 仍 2.59），vidcom2 最陡（R10 1.84），
+   twostage 次陡（2.25），scissor 2.38，pruemerge 2.72。R75 时六方法都贴着 dense（2.82–2.98）。
 4. **效率上只有便宜的选择器真的更快**：dense TTFT 0.296 s，
    vidcom2 0.229 s（1.29×）、pruemerge 0.230 s（1.29×）、vista 0.256 s（1.16×）；
    而 scissor（102 ms 压缩）、twostage（88 ms）、eadaprune（181 ms）比 dense **更慢**（0.87×/0.88×/0.54×）。
@@ -43,21 +43,20 @@
 - TTFT/E2E 是**跨样本中位数**（每个样本只测一次，batch=1；PROTOCOL §5 的 warmup 用跨样本中位数代替）。
 - dense 也走同一条计时路径（恒等压缩），因此 TTFT 与其它行可比；恒等路径与 `model.generate` 逐 token 一致（smoke MATCH=True）。
 
-## 3. Quality–Compression 曲线
-
-同一 500 条固定子集（test.csv 等距抽样）上重算全部档位，避免全量/子集混比：
+## 3. Quality–Compression 曲线（五档全部 test.csv 全量 2565 条）
 
 | 方法 | 100 (dense) | 75 | 50 | 25 | 10 |
 |---|---|---|---|---|---|
-| dense | 3.00 | - | - | - | - |
-| eadaprune | - | 上限 0.52（不可达） | 2.97 | 2.90 | 2.84 |
-| pruemerge | - | 2.80 | 2.86 | 2.88 | 2.76 |
-| scissor | - | 2.80 | 2.75 | 2.67 | 2.48 |
-| twostage | - | 3.00 | 2.96 | 2.70 | 2.34 |
-| vidcom2 | - | 3.03 | 2.94 | 2.70 | 1.94 |
-| vista | - | 3.02 | 2.94 | 2.75 | 2.66 |
+| dense | 2.96 | - | - | - | - |
+| eadaprune | - | 上限 ~0.52（不可达） | 2.96 | 2.88 | 2.75 |
+| pruemerge | - | 2.84 | 2.85 | 2.82 | 2.72 |
+| scissor | - | 2.82 | 2.75 | 2.67 | 2.38 |
+| twostage | - | 2.95 | 2.90 | 2.75 | 2.25 |
+| vidcom2 | - | 2.98 | 2.92 | 2.61 | 1.84 |
+| vista | - | 2.93 | 2.89 | 2.78 | 2.59 |
 
-（R75/R10 是新跑的 500 条配置；R50/R25 是同一子集上的重新聚合，不是全量数字。）
+实测保留率（全量）：R75 档 0.746–0.757，R10 档 0.081–0.100
+（scissor R10 漂到 0.081，见 §5.4）。每个格子 n=2565。
 
 ## 4. 方法实现
 
@@ -87,14 +86,15 @@
    本报告一律以**实测 R_micro** 呈现，不把 0.538 当 0.50 解释。
 5. **压缩开销计入 TTFT**（PROTOCOL §5），所以 scissor/twostage/eadaprune 在这套设置下比 dense 慢。
    若把压缩放到 LLM 内部或与视觉塔并行，结论会变；这不在本次口径内。
-6. **R75/R10 只在 500 条子集上跑**（全量五档 ≈ 7.7 万次推理，超出预算），已在表头标注。
+6. **R75/R10 已补成全量**（原计划为 500 条子集，后按用户要求补跑）：五档全部 2565 条，无子集混比。
+   11 个配置（eadaprune R75 不可达未跑）共 339 GPU·min，4 卡约 85 分钟。
 
 ## 6. 证据
 
 | 内容 | 路径 |
 |---|---|
 | 逐样本记录（13 配置 × 2565） | `work/runs/<method>_<budget>/per_sample.jsonl` |
-| 曲线逐样本（12 配置 × 500） | `work/curve/<method>_<budget>/per_sample.jsonl` |
+| 曲线逐样本（11 配置 × 2565） | `work/curve/<method>_<budget>/per_sample.jsonl` |
 | 校准结果 | `work/calib/<method>_<budget>.json` |
 | judge 原始输出与缓存 | `work/judge_cache.jsonl`、`work/judge/*.jsonl` |
 | 主表 / 曲线 / 汇总 | `work/report/main_table.md`、`work/report/curve/qc_curve.md`、`work/report/summary.json` |
@@ -105,7 +105,8 @@
 
 - **eadaprune 的 R50 档不严格对齐**（0.538 vs 0.500）：它的质量数字应理解为「保留 54% token 时」的表现。
   要严格对齐需要在 test 上重调 tau（违反 PROTOCOL「测试集只跑一次」），本次没做。
-- **R75/R10 是 500 条子集**，比全量数字噪声大（500 条的均值 SE≈0.018）。
+- **scissor R10 预算漂移较大**：dev 校准 0.098，test 实测 0.081（−0.017），
+  该点在曲线上等价于「保留 8% token」，读图时按实测值看。
 - **VISTA 的 BLIP-2 打分器未使用**（官方仓库只有 BLIP-2 训练部分），查询相关性用骨干自身嵌入；
   这是与论文实现的已知差异。
 - **E-AdaPrune / Content-Aware 无官方代码**，按论文实现；实现细节见第 4 节。

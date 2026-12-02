@@ -55,3 +55,10 @@
 - 帧缓存：`$SHARED_CACHE/egoblind_frames` 已建（2565 qid）。共享盘随机小文件读取约 1 MB/s/进程，
   已在本机 /tmp 建同内容副本供训练/推理使用（只是缓存，源仍是共享根）。
 - 需要资源侧知悉：ENVIRONMENT.md §3 的 UNKNOWN 项已确认——4×H20 96GB / driver 535 / CUDA 13.0 / torch 2.13。
+## [GPU] 2026-12-02 · 全量完成 + push 受阻
+
+- 结果：六方法 × R50/R25 + dense，各 2565 条；曲线 R75/R10 各 500 条；judge 全量 11,472 条（解析失败 0）。
+  主表 `work/report/main_table.md`，曲线 `work/report/curve/qc_curve.md`，报告 `docs/REPORT.md`。
+- 代码：本地分支 `gpu/video-adaptive-infer-20261202`（commit c69bcfa）已提交，**未能 push**：
+  SSH 到 github.com:36000 报 "Network is unreachable"，HTTPS 可通但没有凭据。需要用户提供远端访问方式或 token。
+- 资源侧需要知道的：帧缓存在 `$SHARED_CACHE/egoblind_frames`（约 38GB），是本项目新增目录；若空间紧张可删，重跑时 `make_frames.py` 可重建。

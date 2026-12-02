@@ -41,9 +41,11 @@
 | 12-02 04:50 | pruemerge 重跑（权重归一化后）| 0.5 s | 0.500/0.250 | 修复前 R50 score 1.48，修复后 2.85 |
 | 12-02 06:00 | dense 重跑（同一计时路径）| 0.7 s | 1.000 | 原 dense 的 TTFT 混入解码，重跑以得到可比 TTFT |
 
-## 曲线（固定 500 条子集，seed 由 CSV 顺序决定）
+## 曲线（全量 2565 条，2026-12-02 补跑）
 
-12 个配置（5 方法 × R75/R10 + eadaprune R10）各 500 条；eadaprune R75 不可达（能量准则上限 ~0.52），已在报告注明。
+11 个配置（pruemerge/scissor/twostage/vidcom2/vista × R75/R10 + eadaprune R10）各 2565 条，
+共 463 GPU·min，4 卡约 2 h。eadaprune R75 不可达（能量准则上限 ~0.52），未跑，已在报告注明。
+先前 500 条子集的版本已被覆盖（work/curve/*）。
 
 ## 判分（Qwen3.6-35B-A3B，bf16，单卡，enable_thinking=False，batch=8）
 
