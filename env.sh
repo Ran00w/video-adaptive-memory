@@ -38,7 +38,7 @@ export EGOBLIND_FRAMES="${EGOBLIND_FRAMES:-$SHARED_CACHE/egoblind_frames}"
 export PYTHON="${PYTHON:-python3}"
 export HF_HOME="${HF_HOME:-$SHARED_CACHE/hf}"
 export TOKENIZERS_PARALLELISM=false
-export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
+export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0,1,2,3}"
 
 # ---------------------------------------------------------------- 自检
 if [ "${BASH_SOURCE[0]}" != "$0" ]; then

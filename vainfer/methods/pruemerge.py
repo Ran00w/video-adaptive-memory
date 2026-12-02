@@ -46,7 +46,7 @@ class PruMerge(Method):
 
     def __init__(self, adaptive: bool = True, ratio: float = 0.25, cluster_k: int = 32,
                  plus: bool = False, extra_aggregate: bool = True,
-                 policy=None, iqr_k: float = 1.5, seed: int = 0):
+                 policy=None, iqr_k: float = 1.5, seed: int = 0, scale: float = 1.0):
         self.adaptive = bool(adaptive)
         self.ratio = float(ratio)
         self.cluster_k = int(cluster_k)
@@ -55,24 +55,34 @@ class PruMerge(Method):
         self.policy = policy          # optional BudgetPolicy: overrides ratio/adaptive count
         self.iqr_k = float(iqr_k)
         self.seed = int(seed)
+        # adaptive count is IQR-based; 'scale' is the single calibrated knob that
+        # keeps the per-frame shape while matching the target average budget.
+        self.scale = float(scale)
         self.name = "pruemerge+" if self.plus else "pruemerge"
 
     # ---- calibration -------------------------------------------------------
     def param(self) -> float:
-        return self.policy.param if self.policy is not None else self.ratio
+        if self.policy is not None:
+            return self.policy.param
+        return self.scale if self.adaptive else self.ratio
 
     def set_param(self, value: float) -> "PruMerge":
         if self.policy is not None:
             self.policy.set_param(value)
+        elif self.adaptive:
+            self.scale = float(value)
         else:
             self.ratio = float(value)
         return self
 
     def param_bounds(self):
-        return self.policy.param_bounds() if self.policy is not None else (0.01, 1.0)
+        if self.policy is not None:
+            return self.policy.param_bounds()
+        return (0.05, 6.0) if self.adaptive else (0.01, 1.0)
 
     def describe(self) -> Dict:
         d = {"method": self.name, "adaptive": self.adaptive, "ratio": self.ratio,
+             "scale": self.scale,
              "cluster_k": self.cluster_k, "extra_aggregate": self.extra_aggregate}
         if self.policy is not None:
             d.update(self.policy.describe())
@@ -98,7 +108,7 @@ class PruMerge(Method):
             if counts is not None:
                 k = int(min(max(counts[t], 0), n))
             elif self.adaptive:
-                k = min(n, max(1, iqr_count(frame_imp, self.iqr_k)))
+                k = min(n, max(1, int(round(self.scale * iqr_count(frame_imp, self.iqr_k)))))
             else:
                 k = max(1, min(n, int(round(self.ratio * n))))
             x = tokens.feats[offset:offset + n].float()
@@ -133,10 +143,16 @@ class PruMerge(Method):
                 kk = min(self.cluster_k, n - 1) if n > 1 else 0
                 if kk > 0:
                     nn_idx = torch.topk(sim, k=kk, dim=-1, largest=True).indices  # (k, kk)
+                    # paper: weights are class-attention probabilities, i.e. they sum
+                    # to 1 over the merged neighbours. Raw importance norms do not, and
+                    # using them unnormalised multiplies the feature scale by ~|a|.
                     w = torch.gather(frame_imp.unsqueeze(0).expand(k, -1), 1, nn_idx)
+                    w = w / w.sum(dim=1, keepdim=True).clamp_min(1e-6)
                     row.scatter_add_(1, nn_idx + offset, w)
+                    row_sum = row.sum(dim=1, keepdim=True).clamp_min(1e-6)
+                    row = row / row_sum
                 if self.extra_aggregate:
-                    extra = (frame_imp.unsqueeze(0) * 1.0)
+                    extra = frame_imp / frame_imp.sum().clamp_min(1e-6)
                     extra_row = torch.zeros((1, tokens.n), dtype=torch.float32, device=x.device)
                     extra_row[0, offset:offset + n] = extra
                     row = torch.cat([row, extra_row], dim=0)
