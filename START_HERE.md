@@ -45,6 +45,8 @@ FAIL/WARN 会写具体缺什么，原始输出在 logs/verify_report.md。
 | docs/EXPERIMENT_NOTES.md | 建议的做法与已知坑（可推翻） | 想省时间时 |
 | docs/COORDINATION.md | 与资源侧的异步对话 | 遇到资源问题时写 |
 | logs/、docs/evidence/ | 原始输出与证据 | 怀疑某个结论时 |
+| docs/lit/（LANDSCAPE / CORE_PAPERS / PAPER_INDEX）、papers/ | 领域综述、核心论文精读、162 篇文献表与 PDF | 想做新方法或写论文前 |
+| docs/EXPERIMENT_SPEC_dyn_budget.md | 动态预算控制组实验（E0–E5）的需求、代码改动、命令与判定树 | GPU 端执行前必读 |
 
 ## 已知的坑（带代价，自己判断）
 

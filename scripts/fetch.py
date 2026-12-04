@@ -70,13 +70,15 @@ class Log:
         self.f.close()
 
 
-def hf_get(repo: str, rev: str, name: str, target: Path, expect: int, log: Log) -> None:
+def hf_get(repo: str, rev: str, name: str, target: Path, expect: int, log: Log,
+           repo_type: str = "model") -> None:
     """Plain HTTPS download with Range resume; no huggingface_hub dependency."""
     if target.exists() and expect and target.stat().st_size == expect:
         log(f"skip {name} ({human(expect)})")
         return
     target.parent.mkdir(parents=True, exist_ok=True)
-    url = f"https://huggingface.co/{repo}/resolve/{rev}/{name}"
+    prefix = "datasets/" if repo_type == "dataset" else ""
+    url = f"https://huggingface.co/{prefix}{repo}/resolve/{rev}/{name}"
     have = target.stat().st_size if target.exists() else 0
     for attempt in range(8):
         try:
@@ -107,7 +109,8 @@ def do_hf_model(m: dict, res: dict, log: Log) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     log(f"hf_model {src['repo']} @ {src['revision'][:12]} -> {dest}")
     for f in src["files"]:
-        hf_get(src["repo"], src["revision"], f["path"], dest / f["path"], f["size"], log)
+        hf_get(src["repo"], src["revision"], f["path"], dest / f["path"], f["size"], log,
+               repo_type="dataset" if res["kind"] == "hf_dataset" else "model")
 
 
 def do_git_repo(m: dict, res: dict, log: Log) -> None:
@@ -150,6 +153,7 @@ def do_local_asset(m: dict, res: dict, log: Log) -> None:
 
 HANDLERS = {
     "hf_model": do_hf_model,
+    "hf_dataset": do_hf_model,
     "git_repo": do_git_repo,
     "gdrive_files": do_gdrive_files,
     "local_asset": do_local_asset,
