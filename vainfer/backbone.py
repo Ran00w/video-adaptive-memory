@@ -160,7 +160,7 @@ class Backbone:
 
     # --------------------------------------------------------------- run one
     def run(self, frames: Sequence, question: str, method=None, ctx: Optional[Dict] = None,
-            max_new_tokens: int = 128) -> Dict:
+            max_new_tokens: int = 128, qid: Optional[str] = None) -> Dict:
         """Full path for one sample, timed per PROTOCOL §5.
 
         T0 processor starts, T1 vision tower done, T2 compression done,
@@ -174,6 +174,7 @@ class Backbone:
         t_proc = time.perf_counter()
 
         tokens = self.encode(inputs)
+        tokens.meta["qid"] = qid          # qid-keyed controls (E2) need this
         torch.cuda.synchronize()
         t1 = time.perf_counter()
         if method is None:                                  # dense: keep everything, same timed path

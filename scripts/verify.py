@@ -329,7 +329,12 @@ def main() -> int:
             continue
         rid, dest = res["id"], dest_of(m, res)
         if not dest.exists():
-            rep.fail(rid, f"路径不存在: {dest} (先跑 scripts/fetch.py)")
+            # a resource declared required=false is an optional extra benchmark:
+            # missing it must not fail the delivery gate (see manifest.required)
+            if res.get("required") is False:
+                rep.warn(rid, f"可选资源未落地: {dest} (required=false)")
+            else:
+                rep.fail(rid, f"路径不存在: {dest} (先跑 scripts/fetch.py)")
             continue
         kind = res["kind"]
         if kind == "hf_model":

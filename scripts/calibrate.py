@@ -100,7 +100,8 @@ def main() -> int:
     # (energy tau, similarity tau) live on 1-param in log space: R is roughly
     # linear in log10(1-tau), so a linear/secant search crawls and under-resolves.
     SCALE = {"eadaprune": "threshold", "scissor": "threshold", "twostage": "log",
-             "pruemerge": "log"}
+             "pruemerge": "log",
+             "twostage_centered": "log"}
     scale = SCALE.get(args.method, "linear")
 
     def param_grid(n):

@@ -32,6 +32,20 @@ from ..tokens import Compressed, VisualTokens
 from .base import Method
 
 
+def importance_for(tokens, ctx=None) -> torch.Tensor:
+    """Per-token importance used by PruMerge and by the anti-signal control.
+
+    The paper uses last-layer class attention; Qwen3-VL has no [CLS] token, so the
+    fallback is the L2 norm of the projected feature.
+    """
+    imp = (ctx or {}).get("importance")
+    if imp is None:
+        imp = tokens.importance
+    if imp is None:
+        imp = tokens.feats.float().norm(dim=-1)
+    return imp.float()
+
+
 def iqr_count(scores: torch.Tensor, k: float = 1.5) -> int:
     """Number of outliers above the upper fence Q3 + k*IQR (paper's adaptive count)."""
     q1 = torch.quantile(scores, 0.25)
@@ -92,12 +106,7 @@ class PruMerge(Method):
 
     # ---- compression ------------------------------------------------------
     def compress(self, tokens: VisualTokens, ctx: Optional[Dict] = None) -> Compressed:
-        imp = (ctx or {}).get("importance")
-        if imp is None:
-            imp = tokens.importance
-        if imp is None:
-            imp = tokens.feats.float().norm(dim=-1)
-        imp = imp.float()
+        imp = importance_for(tokens, ctx)
 
         n_pf = [int(c) for c in tokens.tokens_per_frame]
         counts = self.policy.counts(tokens) if self.policy is not None else None

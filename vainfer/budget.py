@@ -268,3 +268,123 @@ def make_policy(name: str, param: float, **kwargs) -> BudgetPolicy:
     if name not in POLICIES:
         raise KeyError(f"unknown budget policy {name!r}; available: {sorted(POLICIES)}")
     return POLICIES[name](param, **kwargs)
+
+# ===================================================================== controls
+class RandomBudget(BudgetPolicy):
+    """E1 control: per-sample retention drawn from a lognormal matched to
+    mean = param and coefficient of variation = cv. Seeded by a hash of the
+    feature tensor, so a re-run of the same sample draws the same budget."""
+
+    name = "random_budget"
+
+    def __init__(self, param: float, cv: float = 0.35, seed: int = 0):
+        super().__init__(param)
+        self.cv = float(cv)
+        self.seed = int(seed)
+
+    def param_bounds(self):
+        return (0.02, 1.0)
+
+    def counts(self, tokens: VisualTokens) -> List[int]:
+        import hashlib
+        import random
+        key = int(hashlib.md5(tokens.feats[:4].float().detach().cpu().numpy().tobytes())
+                  .hexdigest()[:8], 16)
+        rng = random.Random(self.seed * 1000003 + key)
+        sig = math.sqrt(math.log(1.0 + self.cv ** 2))        # exact CV match
+        ln_mu = math.log(max(float(self.param), 1e-6)) - sig ** 2 / 2
+        r = min(1.0, max(0.01, rng.lognormvariate(ln_mu, sig)))
+        return split_total(int(round(r * tokens.n)), tokens)
+
+
+class TableBudget(BudgetPolicy):
+    """Per-sample retention read from a qid -> r table.
+
+    Used for the anti-signal control (E2): the table is the mirror image of an
+    adaptive method's realised budget, so mean and variance are matched by
+    construction and only the *direction* of the signal flips.
+    """
+
+    name = "table_budget"
+
+    def __init__(self, param: float, table: Optional[dict] = None, path: Optional[str] = None):
+        super().__init__(param)
+        self.table = dict(table or {})
+        if path:
+            import json
+            with open(path) as f:
+                self.table.update(json.load(f))
+
+    def param_bounds(self):
+        return (0.02, 1.0)
+
+    def counts(self, tokens: VisualTokens) -> List[int]:
+        r = float(self.table.get(tokens.meta.get("qid"), self.param))
+        r = min(1.0, max(0.0, r))
+        return split_total(int(round(r * tokens.n)), tokens)
+
+
+class NoveltyAllocBudget(BudgetPolicy):
+    """E3: total budget is FIXED at round(param * N); it is only redistributed
+    across frames by causal temporal novelty nov[t] = 1 - cos(f_t, f_{t-1}).
+
+    Every frame keeps at least floor_frac of an equal share, so no frame starves.
+    """
+
+    name = "novelty_alloc"
+    floor_frac = 0.25
+
+    def param_bounds(self):
+        return (0.02, 1.0)
+
+    def counts(self, tokens: VisualTokens) -> List[int]:
+        total = int(round(float(self.param) * tokens.n))
+        fm = torch.nn.functional.normalize(tokens.frame_means().float(), dim=-1)
+        T = fm.shape[0]
+        if T == 1:
+            return split_total(total, tokens)
+        nov = torch.ones(T, device=fm.device)
+        nov[1:] = (1.0 - (fm[1:] * fm[:-1]).sum(-1)).clamp_min(1e-4)
+        w = nov / nov.sum()
+        n_pf = _as_tokens_per_frame(tokens)
+        w = torch.maximum(w, torch.full_like(w, self.floor_frac / T))
+        w = w / w.sum()
+        counts = [int(max(1, min(n, round(float(wi) * total)))) for wi, n in zip(w.tolist(), n_pf)]
+        # clipping at each frame's capacity drops tokens; redistribute the remainder
+        # so that sum(counts) == total (the policy's whole point is a FIXED total)
+        diff = int(min(total, tokens.n)) - sum(counts)
+        order = sorted(range(T), key=lambda i: -n_pf[i])
+        i, guard = 0, 0
+        while diff != 0 and guard < 10 * tokens.n:
+            f = order[i % T]
+            step = 1 if diff > 0 else -1
+            if 0 <= counts[f] + step <= n_pf[f]:
+                counts[f] += step
+                diff -= step
+            i += 1
+            guard += 1
+        return counts
+
+
+class CenteredSpectralBudget(BudgetPolicy):
+    """E4: 2608.03112 measured on the *correlation* matrix (L2-normalise then
+    mean-centre), so the spectrum reflects correlation structure instead of the
+    mean direction. beta = kappa / alpha, alpha = slope of log eigenvalue vs rank."""
+
+    name = "centered_spectral"
+    k_eigs = 32
+
+    def param_bounds(self):
+        return (0.005, 12.0)
+
+    def counts(self, tokens: VisualTokens) -> List[int]:
+        x = torch.nn.functional.normalize(tokens.feats.float(), dim=-1)
+        x = x - x.mean(0, keepdim=True)
+        lam = torch.linalg.svdvals(x)[: self.k_eigs].pow(2).clamp_min(1e-12)
+        n_idx = torch.arange(1, lam.numel() + 1, dtype=lam.dtype, device=lam.device)
+        y = lam.log()
+        nm, ym = n_idx.mean(), y.mean()
+        alpha = float(max(0.01, -(((n_idx - nm) * (y - ym)).sum()
+                                 / ((n_idx - nm) ** 2).sum().clamp_min(1e-12))))
+        beta = float(min(1.0, max(0.0, self.param / alpha)))
+        return split_total(int(round(beta * tokens.n)), tokens)

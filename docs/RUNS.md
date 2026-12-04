@@ -77,3 +77,19 @@
 | 判分 | 新增 1839 条，解析失败 0 |
 
 注意：PruMerge 的 IQR 计数在这些特征上只保留 ~2%，命中 R50 需要 scale≈29。
+## 控制组实验 E0–E5（2026-12-04，按 docs/EXPERIMENT_SPEC_dyn_budget.md）
+
+| 项 | 配置 | 条数 | 结果 |
+|---|---|---|---|
+| E0 | 离线拟合（无 GPU） | — | 形状效应 ≤0.007；曲面凹（c2<0）→ 加方差略减分 |
+| E1 | randbudget R50/R25 + divprune_fixed R50/R25 | 4×2565 | 随机 ≈ 固定（R50）／更差 −0.077（R25） |
+| E2 | antisignal R50/R25 | 2×2565 | 反向显著更差 −0.064 / −0.118 |
+| E3 | novelty_alloc R50/R10 + divprune_fixed R10 | 3×2565 | R10 +0.034 [+0.011,+0.057] 显著；R50 持平 |
+| E4 | 仅 dev CV 预检 | 120 | CV=0.079 < 0.15 → 按 §10 跳过测试集 |
+| E5 | 拒答判 0 重判 | 17,066 | 分数整体 −0.65~−0.90，排序基本不变 |
+
+- 新结果目录：`work/runs2/`（9 配置）、`work/judge2/`；`work/runs`、`work/curve` 未改动。
+- 校准（dev）：randbudget 0.510/0.254、antisignal 0.503/0.251、novelty 0.503/0.102、divprune_fixed 直接取 0.50/0.25/0.10。
+- 判分：runs2 共 6,228 条唯一预测，解析失败 0。
+- 修正：`NoveltyAllocBudget` 初始版本在逐帧裁剪后总量会掉（param=1.0 只到 0.50），已加余量再分配；修正后 R 精确等于 param。
+- `verify.py`：`required=false` 的资源（mvbench）缺失改为 WARN；现在 44 OK / 1 WARN / 0 FAIL。

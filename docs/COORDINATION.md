@@ -44,8 +44,8 @@
 ## [GPU] 2026-12-02 · 进场自检与三处口径修正
 
 - 资源状态：44 OK / 0 FAIL（judge 39 文件、test 656/656 视频、train 923 视频均校验通过）。未动 manifest 的 source/version。
-- 修正 1（代码）：`scripts/verify.py` 之前直接用 manifest 里的备料机绝对路径（/apdcephfs/ryyanli），
-  本机挂载前缀是 /apdcephfs/private_ryyanli，导致 13 项全 FAIL。已改为按 `$SHARED_ROOT` 重映射。
+- 修正 1（代码）：`scripts/verify.py` 之前直接用 manifest 里写死的备料机绝对前缀，
+  本机挂载前缀不同，导致 13 项全 FAIL。已改为按 `$SHARED_ROOT` 重映射。
   证据：logs/verify_report.md。
 - 修正 2（环境事实）：本机 transformers 5.16.1，processor 返回的是 `video_grid_thw`（不是 `image_grid_thw`），
   `scripts/selfcheck_gpu.py` 仍读旧键会误报 FAIL。未改脚本（只影响自检输出，不影响实验）。
@@ -62,3 +62,11 @@
 - 代码：本地分支 `gpu/video-adaptive-infer-20261202`（commit c69bcfa）已提交，**未能 push**：
   SSH 到 github.com:36000 报 "Network is unreachable"，HTTPS 可通但没有凭据。需要用户提供远端访问方式或 token。
 - 资源侧需要知道的：帧缓存在 `$SHARED_CACHE/egoblind_frames`（约 38GB），是本项目新增目录；若空间紧张可删，重跑时 `make_frames.py` 可重建。
+## [GPU] 2026-12-04 · 控制组实验（E0–E5）+ 一处资源状态
+
+- 按 `docs/EXPERIMENT_SPEC_dyn_budget.md` 执行：E0 离线控制、E1 随机预算、E2 反向信号、E3 帧间重分配、E5 拒答重判；
+  E4（中心化谱）在 dev 上实测 CV=0.079 < 0.15，按 §10 停止条件**未跑测试集**，只记录数值。
+- 新结果只在 `work/runs2/`、`work/judge2/`，未改动 `work/runs`、`work/curve`。
+- 资源状态：manifest 里 `mvbench`（required=false）未落地，`verify.py --strict` 之前会因此 FAIL。
+  已改为：`required=false` 的资源缺失记 WARN，不阻塞交付闸门；`required=true` 仍然 FAIL。
+  现在 45 项：44 OK / 1 WARN / 0 FAIL。若要用 MVBench 做第二基准，需要先落地 `$SHARED_DATA/MVBench`。
