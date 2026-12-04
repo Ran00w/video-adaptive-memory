@@ -67,6 +67,13 @@ def parse(raw: str):
     return (p.group(1).lower() if p else ""), (float(s.group(1)) if s else -1.0)
 
 
+REFUSE = ("i don't know", "i dont know", "i do not know", "i don't know.", "idk")
+
+
+def is_refusal(pred: str) -> bool:
+    return pred.strip().lower().rstrip(".").replace("\u2019", "'") in REFUSE
+
+
 def load_answers():
     out = {}
     for name in ("test", "train"):
@@ -93,6 +100,8 @@ def main() -> int:
     ap.add_argument("--sample", type=int, default=0, help="random N predictions (noise floor)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--batch", type=int, default=8)
+    ap.add_argument("--refuse-as-zero", action="store_true",
+                    help="E5: a refusal answer scores 0 by definition (no model call)")
     args = ap.parse_args()
 
     annot = load_answers()
@@ -126,6 +135,10 @@ def main() -> int:
     if args.limit:
         items = items[: args.limit]
     todo = [x for x in items if x[0] not in cache]
+    forced = {}
+    if args.refuse_as_zero:
+        forced = {k: d for k, d in items if is_refusal(d["pred"])}
+        todo = [x for x in todo if x[0] not in forced]
     print(f"[judge] {len(items)} unique predictions, {len(items)-len(todo)} cached, "
           f"{len(todo)} to score", flush=True)
 
@@ -190,6 +203,10 @@ def main() -> int:
     with open(dst, "w") as f:
         for key, d in items:
             rec = cache.get(key)
+            if args.refuse_as_zero and is_refusal(d["pred"]):
+                rec = {"key": key, "qid": d["qid"], "pred": d["pred"], "judge_pred": "no",
+                       "score": 0.0, "raw": "<refuse-as-zero>",
+                       "temperature": args.temperature}
             if rec:
                 f.write(json.dumps({**rec, "method": d.get("method"),
                                     "budget": d.get("budget"), "type": d.get("type")},

@@ -6,7 +6,7 @@
     "summary": "在同一骨干/同一输入/同一 judge 下比较 TwoStage(PruMerge)、Scissor、E-AdaPrune、ContentAware 四个动态方法与 VidCom²、VISTA 两个静态基线，主指标为 Micro 保留率与 EgoBlind GPT-score，含 TTFT/E2E 计时。",
     "created_at": "2026-12-01",
     "updated_at": "2026-12-01",
-    "version": 10,
+    "version": 11,
     "acceptance": [
       "六个方法在 Qwen3-VL-4B 上完成 R50/R25 两档，每个组合都有 work/runs/<run_id>/per_sample.jsonl",
       "每档 R_micro 校准误差 ≤ 0.005（相对目标值），测试集只跑一次",
@@ -707,6 +707,186 @@
         "state": "verified",
         "note": "39/39 文件，大小与索引一致，26 个 safetensors header 可解析、index 1045 个张量齐全"
       }
+    },
+    {
+      "id": "mvbench",
+      "kind": "hf_dataset",
+      "group": "数据",
+      "required": false,
+      "role": "第二个基准：20 个任务的短视频多选，自动判分（不需要 judge）",
+      "source": {
+        "repo": "OpenGVLab/MVBench",
+        "revision": "230a2d4fac8900333c61754641c7a13e069ac9c6",
+        "files": [
+          {
+            "path": ".gitattributes",
+            "size": 2307
+          },
+          {
+            "path": "README.md",
+            "size": 4330
+          },
+          {
+            "path": "json/action_antonym.json",
+            "size": 53338
+          },
+          {
+            "path": "json/action_count.json",
+            "size": 32742
+          },
+          {
+            "path": "json/action_localization.json",
+            "size": 78029
+          },
+          {
+            "path": "json/action_prediction.json",
+            "size": 46197
+          },
+          {
+            "path": "json/action_sequence.json",
+            "size": 51606
+          },
+          {
+            "path": "json/character_order.json",
+            "size": 30205
+          },
+          {
+            "path": "json/counterfactual_inference.json",
+            "size": 65394
+          },
+          {
+            "path": "json/egocentric_navigation.json",
+            "size": 82642
+          },
+          {
+            "path": "json/episodic_reasoning.json",
+            "size": 177477
+          },
+          {
+            "path": "json/fine_grained_action.json",
+            "size": 48694
+          },
+          {
+            "path": "json/fine_grained_pose.json",
+            "size": 42247
+          },
+          {
+            "path": "json/moving_attribute.json",
+            "size": 34139
+          },
+          {
+            "path": "json/moving_count.json",
+            "size": 27859
+          },
+          {
+            "path": "json/moving_direction.json",
+            "size": 52782
+          },
+          {
+            "path": "json/object_existence.json",
+            "size": 30079
+          },
+          {
+            "path": "json/object_interaction.json",
+            "size": 52932
+          },
+          {
+            "path": "json/object_shuffle.json",
+            "size": 77141
+          },
+          {
+            "path": "json/scene_transition.json",
+            "size": 67576
+          },
+          {
+            "path": "json/state_change.json",
+            "size": 60586
+          },
+          {
+            "path": "json/unexpected_action.json",
+            "size": 81671
+          },
+          {
+            "path": "video/.gitattributes",
+            "size": 41
+          },
+          {
+            "path": "video/FunQA_test.zip",
+            "size": 1350969357,
+            "sha256": "d6ef954652c2a1b48fb772d52c97da35dc7f8b54e5bdf4b43ba4f773ed726723"
+          },
+          {
+            "path": "video/MVBench_videos_ntu.txt",
+            "size": 6000
+          },
+          {
+            "path": "video/Moments_in_Time_Raw.zip",
+            "size": 67108520,
+            "sha256": "16add0d03cbb7c6b76974551879f7dc8a7ce985b89699a2231136b81d3ba9967"
+          },
+          {
+            "path": "video/clevrer.zip",
+            "size": 1123944836,
+            "sha256": "9040ad663440611bd8580fc0fc3da31bd1a4bfef877631db7b570a7d7d41de1c"
+          },
+          {
+            "path": "video/data0613.zip",
+            "size": 43299397,
+            "sha256": "f045863b2ccf7f32ada437d72529fea1c026fc015a7df548f703c22b71a24962"
+          },
+          {
+            "path": "video/perception.zip",
+            "size": 11199611859,
+            "sha256": "98fc197a90c875fb24f34fe89cb91e2788e1e7ac2459bf860ed62d9f07104b34"
+          },
+          {
+            "path": "video/scene_qa.zip",
+            "size": 525972733,
+            "sha256": "26b3dc385e5a8f7b8fd9aab32a3522488fdfe7bbe06f0d98206d43647c77cce9"
+          },
+          {
+            "path": "video/ssv2_video.zip",
+            "size": 16819261,
+            "sha256": "8493fe3762bdc205b587c4d02e016f9ccbb314b523ed0bf2c5bdbe367456d1e9"
+          },
+          {
+            "path": "video/sta.zip",
+            "size": 1085038855,
+            "sha256": "4c27cbf62bbc1b0217b5183871f298e7a76b2a498dd4482365c617f25338de9a"
+          },
+          {
+            "path": "video/star.zip",
+            "size": 727887646,
+            "sha256": "bdb5f192a98f78e79e51da6ae801f8ba79d1d09c0d8c19b6e63105251cb17585"
+          },
+          {
+            "path": "video/tvqa.zip",
+            "size": 1147595693,
+            "sha256": "6c5bccf237164286123a7afcc1bd7e8323487d7f2fd0dc5f43609a34064f5d73"
+          },
+          {
+            "path": "video/vlnqa.zip",
+            "size": 40331555,
+            "sha256": "578f9edf2973560ac0d79990d9a2961ccae8edcdb1cb0be2c3bf15045f04428a"
+          }
+        ],
+        "branch": "main"
+      },
+      "size_bytes": 17329785726,
+      "license": "见数据集 README（研究用途）",
+      "access": "public",
+      "dest": {
+        "root": "shared_data",
+        "path": "MVBench"
+      },
+      "verify": {
+        "level": "L3",
+        "command": "python3 scripts/verify.py --deep --only mvbench"
+      },
+      "status": {
+        "state": "downloading",
+        "note": "20 个 task json + 9 个视频 zip；判分=多选字母精确匹配"
+      }
     }
   ],
   "environment": {
@@ -771,6 +951,10 @@
     {
       "date": "2026-12-01",
       "change": "代码已推送到 video-adaptive-memory（SHA-256 仓库，本地重新初始化）"
+    },
+    {
+      "date": "2026-12-01",
+      "change": "新增第二个基准 MVBench（用户批准），17.3GB"
     }
   ]
 }

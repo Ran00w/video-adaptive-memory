@@ -120,7 +120,7 @@ def main() -> int:
             frames = load_frames(cache, qid)
             try:
                 res = model.run(frames, r["question"], method, ctx=ctx,
-                                max_new_tokens=args.max_new_tokens)
+                                max_new_tokens=args.max_new_tokens, qid=qid)
             except torch.cuda.OutOfMemoryError:
                 torch.cuda.empty_cache()
                 print(f"  OOM {qid}", flush=True)

@@ -14,3 +14,7 @@ __pycache__/
 
 # 本地历史备份（SHA-1 旧仓库）
 /.git.sha1-backup/
+
+# 文献 PDF（可重下）
+/papers/related/*.pdf
+/.aris/
