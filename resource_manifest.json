@@ -6,7 +6,7 @@
     "summary": "在同一骨干/同一输入/同一 judge 下比较 TwoStage(PruMerge)、Scissor、E-AdaPrune、ContentAware 四个动态方法与 VidCom²、VISTA 两个静态基线，主指标为 Micro 保留率与 EgoBlind GPT-score，含 TTFT/E2E 计时。",
     "created_at": "2026-12-01",
     "updated_at": "2026-12-01",
-    "version": 11,
+    "version": 12,
     "acceptance": [
       "六个方法在 Qwen3-VL-4B 上完成 R50/R25 两档，每个组合都有 work/runs/<run_id>/per_sample.jsonl",
       "每档 R_micro 校准误差 ≤ 0.005（相对目标值），测试集只跑一次",
@@ -887,6 +887,260 @@
         "state": "downloading",
         "note": "20 个 task json + 9 个视频 zip；判分=多选字母精确匹配"
       }
+    },
+    {
+      "id": "video-mme",
+      "kind": "hf_dataset",
+      "group": "数据",
+      "required": false,
+      "role": "长视频多选（short/medium/long 三档）；Scissor、ContentAware、VISTA、VidCom² 均使用",
+      "source": {
+        "repo": "lmms-lab/Video-MME",
+        "revision": "ead1408f75b618502df9a1d8e0950166bf0a2a0b",
+        "branch": "main",
+        "files": [
+          {
+            "path": "README.md",
+            "size": 677
+          },
+          {
+            "path": "subtitle.zip",
+            "size": 7504462,
+            "sha256": "a2ee50c5912d23301ddf2c5036c19c4ac4eb2116cd9874aeecd026c4eff45a34"
+          },
+          {
+            "path": "videomme/test-00000-of-00001.parquet",
+            "size": 405167,
+            "sha256": "7fffab8ed38ecc2f9f0eca4c44d8a11636f0ee96116ede83580c8b9ae0faf986"
+          },
+          {
+            "path": "videos_chunked_01.zip",
+            "size": 5179377199,
+            "sha256": "3076173e26febbecd3c44eba36b6c3da883f16467812a913f0953e98298b50f6"
+          },
+          {
+            "path": "videos_chunked_02.zip",
+            "size": 5326504615,
+            "sha256": "db6b99129aaf6c0b049a47178718cec03e819e2cbfc3083b7ad1402f58d7c36e"
+          },
+          {
+            "path": "videos_chunked_03.zip",
+            "size": 4864542112,
+            "sha256": "6daab383dd797577b31eba72e90f05acc9956126a93840f7451ca01cb4d89641"
+          },
+          {
+            "path": "videos_chunked_04.zip",
+            "size": 5163884703,
+            "sha256": "b9d8238c7e0641d117d94885172c75a0ad571e42ff08649db0d8240f0a969a24"
+          },
+          {
+            "path": "videos_chunked_05.zip",
+            "size": 5095830066,
+            "sha256": "3ecc6b55bdf4025f0eff75a22b8749bd416dd6659915b2bddf203c2b6fcba999"
+          },
+          {
+            "path": "videos_chunked_06.zip",
+            "size": 5274280690,
+            "sha256": "162507ba54f38c2c7f7e4cc9d6d963ef6b9f26579c64e36843f6491f043191dc"
+          },
+          {
+            "path": "videos_chunked_07.zip",
+            "size": 5217070182,
+            "sha256": "ba40a267c0cc5dd322ebc1d7c87d064c62250c34d92faead5ce497adca2228e3"
+          },
+          {
+            "path": "videos_chunked_08.zip",
+            "size": 5275876595,
+            "sha256": "954c02a9e88d59b6d26f7d72e5c1a6599214105f48a28b442d9aac3aeca4b3f7"
+          },
+          {
+            "path": "videos_chunked_09.zip",
+            "size": 5093027546,
+            "sha256": "5f06a43ac518437ea0012aabacc8c959a3b103907f2dad71f31fb96ff712d3c0"
+          },
+          {
+            "path": "videos_chunked_10.zip",
+            "size": 5251346789,
+            "sha256": "4997d3a2eb94cc80f082af0847c79255f132d6137b99b040fa056bb737e4dd1a"
+          },
+          {
+            "path": "videos_chunked_11.zip",
+            "size": 5123466459,
+            "sha256": "de0c93afc2eca50c38f9a0f9674fd763c82ce639a1cf26dc74a72c02e87834fe"
+          },
+          {
+            "path": "videos_chunked_12.zip",
+            "size": 5316829715,
+            "sha256": "bc9c4a6072de70e0024e854470c8db26c12bfdfc1c3ba3f3053bb36b73363504"
+          },
+          {
+            "path": "videos_chunked_13.zip",
+            "size": 5295651815,
+            "sha256": "b5a263c966384393a3d90dfe64bc960ccf4cc257c7a93ab02769b2039afa05e0"
+          },
+          {
+            "path": "videos_chunked_14.zip",
+            "size": 5291514653,
+            "sha256": "dbf9c5be8cb20f14435171e2f232c1e16627d9d3a52ddaaca3805f3e11916f1e"
+          },
+          {
+            "path": "videos_chunked_15.zip",
+            "size": 5283263670,
+            "sha256": "ecb2a6eebf2cdd6bef8c6ddb349e1acef48677be886dc3637a5e5a65e45e46aa"
+          },
+          {
+            "path": "videos_chunked_16.zip",
+            "size": 5105597041,
+            "sha256": "5c71bdf703c1081db373f9eb3dc568147117e555327e8c8b0b749b1d56d81c16"
+          },
+          {
+            "path": "videos_chunked_17.zip",
+            "size": 5277591301,
+            "sha256": "24ee556b6214127d541e660ca1ffe21e8feea0df8f3f9504f3cd028736ee1b10"
+          },
+          {
+            "path": "videos_chunked_18.zip",
+            "size": 5343301110,
+            "sha256": "eac78a739fd26681bf4bac6a405215ed81b80e154b15203376e9de2b67077c81"
+          },
+          {
+            "path": "videos_chunked_19.zip",
+            "size": 4973938854,
+            "sha256": "16f9a49b7edb100e10390e48371ca9bc58c88235191361e176455a41feacdb68"
+          },
+          {
+            "path": "videos_chunked_20.zip",
+            "size": 2241427390,
+            "sha256": "45ffc49a8600b856aa02ea05b35da970c250a5790f7d7da123e5795ff0e27171"
+          }
+        ]
+      },
+      "size_bytes": 101002232811,
+      "license": "见数据集 README",
+      "access": "public",
+      "dest": {
+        "root": "shared_data",
+        "path": "Video-MME"
+      },
+      "verify": {
+        "level": "L3",
+        "command": "python3 scripts/verify.py --deep --only video-mme"
+      },
+      "status": {
+        "state": "downloading",
+        "note": "2026-12-07 开始下载；论文使用情况见 docs/BENCHMARKS.md"
+      }
+    },
+    {
+      "id": "nextqa",
+      "kind": "hf_dataset",
+      "group": "数据",
+      "required": false,
+      "role": "NExT-QA 多选 + 开放问答；Scissor、ContentAware 使用",
+      "source": {
+        "repo": "lmms-lab/nextqa",
+        "revision": "a0d7729e38399da9c8a70c59aa4ad7f6996d3c00",
+        "branch": "main",
+        "files": [
+          {
+            "path": "MC/test-00000-of-00001.parquet",
+            "size": 898657,
+            "sha256": "4fa5d5ff6fe6c88077722f5e399dd9d0c2b50f175f019ab996e342823f599d07"
+          },
+          {
+            "path": "OE/test-00000-of-00001.parquet",
+            "size": 572156,
+            "sha256": "881ac30340ce6064b3880cff8a548dd3dab79f286447b5dfeeaa9a0495ba111d"
+          },
+          {
+            "path": "OE/train-00000-of-00001.parquet",
+            "size": 2221622,
+            "sha256": "17b7a06622e7719acd7b057456130ebce947add43364f487e0c3e0c894c5dcc1"
+          },
+          {
+            "path": "OE/validation-00000-of-00001.parquet",
+            "size": 288969,
+            "sha256": "914d8f049dd2cc400dc5bcd65b8805d48e05703ac926dbe22cc204cac100998a"
+          },
+          {
+            "path": "README.md",
+            "size": 1437
+          },
+          {
+            "path": "videos.zip",
+            "size": 6485377200,
+            "sha256": "2de451d43af525013d9ddc9d84d5978987b8d551d8caa21c8bb8bd6e0a1a2828"
+          }
+        ]
+      },
+      "size_bytes": 6489360041,
+      "license": "见数据集 README",
+      "access": "public",
+      "dest": {
+        "root": "shared_data",
+        "path": "NExT-QA"
+      },
+      "verify": {
+        "level": "L3",
+        "command": "python3 scripts/verify.py --deep --only nextqa"
+      },
+      "status": {
+        "state": "downloading",
+        "note": "2026-12-07 开始下载；论文使用情况见 docs/BENCHMARKS.md"
+      }
+    },
+    {
+      "id": "videochatgpt",
+      "kind": "hf_dataset",
+      "group": "数据",
+      "required": false,
+      "role": "VideoChatGPT 基准（Generic/Temporal/Consistency）；Scissor、ContentAware 使用",
+      "source": {
+        "repo": "lmms-lab/VideoChatGPT",
+        "revision": "bf86a7898fec7d01074eff243dc8a49901ce9da4",
+        "branch": "main",
+        "files": [
+          {
+            "path": "Consistency/test-00000-of-00001.parquet",
+            "size": 73987,
+            "sha256": "9e40de936afbb55643ff34ec6bef5183cf57cfb3c6903e0306805f02054d7be3"
+          },
+          {
+            "path": "Generic/test-00000-of-00001.parquet",
+            "size": 358043,
+            "sha256": "b89f34ff8bd1e9c8f2b8972a5f8721cf69c4cea9d761c1a12f1b93fd1cebdd86"
+          },
+          {
+            "path": "README.md",
+            "size": 1120
+          },
+          {
+            "path": "Temporal/test-00000-of-00001.parquet",
+            "size": 114482,
+            "sha256": "e7d226eb69d48002c710ba048b4995fecfde2b4bf71a69fe03d773c7d19efb2e"
+          },
+          {
+            "path": "videos.zip",
+            "size": 11341057485,
+            "sha256": "0b0e607fa0e617b2050736ae3bd666dae512eb269cff851359570cc42036f334"
+          }
+        ]
+      },
+      "size_bytes": 11341605117,
+      "license": "见数据集 README",
+      "access": "public",
+      "dest": {
+        "root": "shared_data",
+        "path": "VideoChatGPT"
+      },
+      "verify": {
+        "level": "L3",
+        "command": "python3 scripts/verify.py --deep --only videochatgpt"
+      },
+      "status": {
+        "state": "downloading",
+        "note": "2026-12-07 开始下载；论文使用情况见 docs/BENCHMARKS.md"
+      }
     }
   ],
   "environment": {
@@ -955,6 +1209,10 @@
     {
       "date": "2026-12-01",
       "change": "新增第二个基准 MVBench（用户批准），17.3GB"
+    },
+    {
+      "date": "2026-12-07",
+      "change": "新增论文使用的通用基准：Video-MME、NExT-QA、VideoChatGPT（用户 2026-12-07 指令）"
     }
   ]
 }

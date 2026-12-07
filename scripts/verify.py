@@ -337,7 +337,7 @@ def main() -> int:
                 rep.fail(rid, f"路径不存在: {dest} (先跑 scripts/fetch.py)")
             continue
         kind = res["kind"]
-        if kind == "hf_model":
+        if kind in ("hf_model", "hf_dataset"):
             check_hf_model(res, dest, rep, args.deep)
         elif kind == "git_repo":
             check_git(res, dest, rep)
